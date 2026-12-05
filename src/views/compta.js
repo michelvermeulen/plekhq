@@ -1,4 +1,5 @@
-import { compta as api, message } from '../lib/api.js';
+import { catalog as catalogApi, compta as api, message, recipes as recipesApi } from '../lib/api.js';
+import { averageMaterialRatio } from '../lib/costs.js';
 import { iso, todayParis } from '../lib/calendar.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { centsToInput, euros, monthLabel, parseEuros, pct, shortDate, signedEuros } from '../lib/format.js';
@@ -11,6 +12,7 @@ export async function renderCompta(root, [py, pm]) {
   let y = py ? Number(py) : Number(today.slice(0, 4));
   let m = pm ? Number(pm) : Number(today.slice(5, 7));
   let month;
+  let ratio = null;
 
   const shift = (delta) => { const d = new Date(Date.UTC(y, m - 1 + delta, 1)); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; };
   const go = (yy, mm) => { location.hash = `#/compta/${yy}-${String(mm).padStart(2, '0')}`; };
@@ -70,6 +72,7 @@ export async function renderCompta(root, [py, pm]) {
           </div>
           <button class="btn btn-sm" type="button" data-action="target">${icon('edit', 18)}Modifier</button>
         </section>
+        ${ratioCard()}
       </div>
 
       <section class="card" aria-label="Calendrier d’ouverture">
@@ -110,6 +113,35 @@ export async function renderCompta(root, [py, pm]) {
           <button type="button" class="list-row" data-day="${day}"><span>${esc(shortDate(day))}</span><strong>${esc(euros(cents))}</strong></button>`).join('')}</div>`
           : '<p class="card empty">Aucune saisie ce mois-ci.</p>'}
       </section>`;
+  };
+
+  const ratioCard = () => {
+    if (!ratio) return '<section class="card"><span class="label">Ratio matière moyen</span><span class="muted">Calcul en cours…</span></section>';
+    const { included, excluded, avgRatio, equivalentCoef } = ratio;
+    const reasons = {};
+    for (const x of excluded) reasons[x.reason] = (reasons[x.reason] ?? 0) + 1;
+    return `<section class="card" aria-label="Ratio matière moyen des recettes">
+      <div class="row-between" style="align-items:flex-start">
+        <div class="stack-8" style="gap:4px">
+          <span class="label">Ratio matière moyen des recettes</span>
+          <span class="number-sm">${avgRatio === null ? '—' : esc(pct(avgRatio * 100))}</span>
+          <span class="caption">${avgRatio === null ? 'Aucune recette complète pour l’instant.' : `Coût matière ÷ prix de vente HT · moyenne de ${included.length} recette${included.length > 1 ? 's' : ''} · coefficient équivalent ×${esc(equivalentCoef.toLocaleString('fr-FR', { maximumFractionDigits: 2 }))}`}</span>
+        </div>
+        <span class="badge-icon m-recipes" style="width:44px;height:44px">${icon('recipes', 22)}</span>
+      </div>
+      ${excluded.length ? `<p class="caption" style="margin:0">${excluded.length} recette${excluded.length > 1 ? 's' : ''} non comptée${excluded.length > 1 ? 's' : ''} : ${esc(Object.entries(reasons).map(([k, n]) => `${k.toLowerCase()} (${n})`).join(', '))}.</p>` : ''}
+      ${included.length || excluded.length ? `<details><summary class="label" style="min-height:44px;display:flex;align-items:center;cursor:pointer">Détail par recette</summary>
+        <div class="list" style="padding:0">${included.map((x) => `<a class="list-row" href="#/recettes/${x.id}" style="min-height:48px;padding:8px 0"><span>${esc(x.title)}</span><strong>${esc(pct(x.ratio * 100))}</strong></a>`).join('')}
+        ${excluded.map((x) => `<a class="list-row" href="#/recettes/${x.id}" style="min-height:48px;padding:8px 0"><span>${esc(x.title)}</span><span class="pill pill-warn">${esc(x.reason)}</span></a>`).join('')}</div></details>` : ''}
+    </section>`;
+  };
+
+  const loadRatio = async () => {
+    try {
+      const [list, items] = await Promise.all([recipesApi.forCosts(), catalogApi.list()]);
+      ratio = averageMaterialRatio(list, new Map(items.map((i) => [i.id, i])));
+    } catch { ratio = { included: [], excluded: [], avgRatio: null, equivalentCoef: null }; }
+    if (month) draw();
   };
 
   const reload = async () => { month = await loadMonth(y, m); draw(); };
@@ -197,6 +229,7 @@ export async function renderCompta(root, [py, pm]) {
       } catch (err) { msg.innerHTML = notice('alert', message(err)); }
     }),
   ];
+  loadRatio();
   await reload();
   return () => offs.forEach((f) => f());
 }

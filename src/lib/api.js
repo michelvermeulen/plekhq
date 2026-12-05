@@ -129,6 +129,10 @@ export const suppliers = {
 // ——— Recettes ———
 export const recipes = {
   list: async () => check(await supabase.from('recipes').select('id, title, yield_parts, online, version, updated_at').order('title')),
+  /** Toutes les recettes avec ce qu'il faut pour calculer leurs coûts. */
+  forCosts: async () => check(await supabase.from('recipes')
+    .select('id, title, yield_parts, vat_rate, price_ttc_cents, price_base, coefficient, packaging_cents, labor_cents, other_cents, recipe_ingredients(name, qty, unit, catalog_item_id)')
+    .order('title')),
   async get(id) {
     const [r, ings, pub] = await Promise.all([
       supabase.from('recipes').select('*').eq('id', id).maybeSingle(),

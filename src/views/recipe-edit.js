@@ -33,7 +33,7 @@ export async function renderRecipeEdit(root, [id]) {
   const draw = () => {
     const r = draft.recipe;
     root.innerHTML = `
-      <div style="position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:1px solid var(--line)">
+      <div style="position:sticky;top:var(--safe-top);z-index:10;background:var(--paper);border-bottom:1px solid var(--line)">
         <div class="row" style="max-width:640px;margin:0 auto;padding:12px 20px">
           <a href="#/recettes/${id}" class="icon-btn on-cream" aria-label="Fermer l’édition (le brouillon est gardé)">${icon('close', 20, 2.2)}</a>
           <span class="grow">${drafts.get(id) ? '<span class="pill pill-warn">Brouillon</span>' : '<span class="pill pill-ok">À jour</span>'}</span>

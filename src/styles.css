@@ -12,10 +12,14 @@
   --r-sm: 10px; --r-md: 16px; --r-lg: 24px;
   --tabbar-h: 84px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --top-color: var(--forest);
 }
 * { box-sizing: border-box; }
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--cream); color: var(--ink); font: 16px/1.5 var(--sans); }
+body { margin: 0; background: var(--cream); color: var(--ink); font: 16px/1.5 var(--sans); padding-top: var(--safe-top); }
+/* Bande pleine derrière l'heure et la batterie (app installée, barre d'état translucide) : rien ne défile dessous. */
+body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); background: var(--top-color); z-index: 100; pointer-events: none; }
 body.sheet-open { overflow: hidden; }
 a { color: var(--forest); }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -124,12 +128,12 @@ h1, h2, h3 { margin: 0; }
 .tabbar a[data-tab="prices"][aria-current="page"] span { background: var(--berry); color: var(--berry-ink); }
 
 /* Bandeaux globaux */
-.offline-banner { position: sticky; top: 0; z-index: 30; background: var(--ink); color: #fff; padding: 10px 20px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.offline-banner { position: sticky; top: var(--safe-top); z-index: 30; background: var(--ink); color: #fff; padding: 10px 20px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 16px + var(--safe-bottom)); z-index: 60; background: var(--ink); color: #fff; padding: 12px 16px; border-radius: var(--r-md); font-size: 14px; max-width: calc(100% - 40px); }
 
 /* Fenêtres (feuilles) */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(28, 38, 32, .55); display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--paper); width: 100%; max-width: 640px; max-height: calc(100dvh - 48px); border-radius: var(--r-lg) var(--r-lg) 0 0; display: flex; flex-direction: column; overscroll-behavior: contain; }
+.sheet { background: var(--paper); width: 100%; max-width: 640px; max-height: calc(100dvh - 48px - var(--safe-top)); border-radius: var(--r-lg) var(--r-lg) 0 0; display: flex; flex-direction: column; overscroll-behavior: contain; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--divider); }
 .sheet-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 .sheet-foot { padding: 16px 20px calc(24px + var(--safe-bottom)); border-top: 1px solid var(--divider); display: flex; gap: 8px; }
@@ -171,5 +175,5 @@ h1, h2, h3 { margin: 0; }
 .bar > b { position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 2px; background: var(--ink); }
 
 /* Connexion */
-.login { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
+.login { min-height: calc(100dvh - var(--safe-top)); display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
 .login .card { width: 100%; max-width: 420px; }

@@ -52,3 +52,28 @@ export function recipeCosts(recipe, ingredients, itemsById) {
     suggestedTTC, priceHT, marginHT, marginRate, gapTTC, coefReached,
   };
 }
+
+const MATERIAL_REASONS = new Set(['reference', 'price', 'qty', 'pack', 'unit']);
+
+/**
+ * Ratio matière moyen des recettes : coût matière par part ÷ prix de vente HT par part.
+ * Moyenne simple (chaque recette compte pour une, sans pondération par les ventes).
+ * Une recette n'est comptée que si son coût matière, son rendement, sa TVA et son prix de vente sont connus.
+ */
+export function averageMaterialRatio(recipes, itemsById) {
+  const included = [], excluded = [];
+  for (const r of recipes) {
+    const c = recipeCosts(r, r.recipe_ingredients ?? r.ingredients ?? [], itemsById);
+    let reason = null;
+    if (!(r.recipe_ingredients ?? r.ingredients ?? []).length) reason = 'Aucun ingrédient';
+    else if (c.missing.some((m) => MATERIAL_REASONS.has(m.reason))) reason = 'Coût matière incomplet';
+    else if (!r.yield_parts) reason = 'Rendement à préciser';
+    else if (r.price_ttc_cents === null || r.price_ttc_cents === undefined) reason = 'Prix de vente à saisir';
+    else if (r.vat_rate === null || r.vat_rate === undefined) reason = 'TVA à choisir';
+    else if (!c.priceHT) reason = 'Prix de vente nul';
+    if (reason) { excluded.push({ id: r.id, title: r.title, reason }); continue; }
+    included.push({ id: r.id, title: r.title, ratio: c.materialPart / c.priceHT, materialPart: c.materialPart, priceHT: c.priceHT });
+  }
+  const avgRatio = included.length ? included.reduce((a, x) => a + x.ratio, 0) / included.length : null;
+  return { included: included.sort((a, b) => b.ratio - a.ratio), excluded, avgRatio, equivalentCoef: avgRatio ? 1 / avgRatio : null };
+}

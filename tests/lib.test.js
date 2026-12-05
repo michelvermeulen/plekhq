@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { frenchHolidays, monthDays, monthIndicators, easter } from '../src/lib/calendar.js';
 import { convert } from '../src/lib/units.js';
-import { recipeCosts, lineCost } from '../src/lib/costs.js';
+import { recipeCosts, lineCost, averageMaterialRatio } from '../src/lib/costs.js';
 import { scaleQty, scaleStep } from '../src/lib/scale.js';
 import { parseEuros, parsePrice, priceToInput } from '../src/lib/format.js';
 import { supplierKey } from '../src/lib/text.js';
@@ -120,5 +120,23 @@ describe('fournisseurs', () => {
     expect(supplierKey('metro')).toBe('metro');
     expect(supplierKey('Fromagerie d’Eecke')).toBe('fromageriedeecke');
     expect(supplierKey('Œuf de Cassel')).toBe('oeufdecassel');
+  });
+});
+
+describe('ratio matière moyen', () => {
+  it('moyenne des recettes complètes, les autres sont listées à part', () => {
+    const items = new Map([['b', { pack_qty: 1, pack_unit: 'kg', price_ht_cents: 1000 }], ['x', { pack_qty: 1, pack_unit: 'kg', price_ht_cents: null }]]);
+    const recipes = [
+      { id: '1', title: 'A', yield_parts: 4, vat_rate: 0.1, price_ttc_cents: 440, recipe_ingredients: [{ name: 'b', qty: 400, unit: 'g', catalog_item_id: 'b' }] },
+      { id: '2', title: 'B', yield_parts: 2, vat_rate: 0.1, price_ttc_cents: 220, recipe_ingredients: [{ name: 'b', qty: 100, unit: 'g', catalog_item_id: 'b' }] },
+      { id: '3', title: 'C', yield_parts: 2, vat_rate: 0.1, price_ttc_cents: 220, recipe_ingredients: [{ name: 'x', qty: 100, unit: 'g', catalog_item_id: 'x' }] },
+      { id: '4', title: 'D', yield_parts: 2, vat_rate: 0.1, price_ttc_cents: null, recipe_ingredients: [{ name: 'b', qty: 100, unit: 'g', catalog_item_id: 'b' }] },
+    ];
+    const r = averageMaterialRatio(recipes, items);
+    // A : 100 c/part ÷ 400 c HT = 25 % ; B : 50 ÷ 200 = 25 %
+    expect(r.included.length).toBe(2);
+    expect(r.avgRatio).toBeCloseTo(0.25, 6);
+    expect(r.equivalentCoef).toBeCloseTo(4, 6);
+    expect(r.excluded.map((x) => x.reason)).toEqual(['Coût matière incomplet', 'Prix de vente à saisir']);
   });
 });
