@@ -4,6 +4,7 @@ import { convert } from '../src/lib/units.js';
 import { recipeCosts, lineCost } from '../src/lib/costs.js';
 import { scaleQty, scaleStep } from '../src/lib/scale.js';
 import { parseEuros, parsePrice, priceToInput } from '../src/lib/format.js';
+import { supplierKey } from '../src/lib/text.js';
 
 describe('calendrier', () => {
   it('Pâques et fériés mobiles 2026', () => {
@@ -110,5 +111,14 @@ describe('saisie des montants', () => {
     expect(parsePrice('9,9167')).toBe(991.67);
     expect(priceToInput(28.5)).toBe('0,285');
     expect(priceToInput(237)).toBe('2,37');
+  });
+});
+
+describe('fournisseurs', () => {
+  it('clé insensible à la casse, aux accents, aux espaces et à la ponctuation', () => {
+    expect(supplierKey('Epi saveurs')).toBe(supplierKey('Episaveurs'));
+    expect(supplierKey('metro')).toBe('metro');
+    expect(supplierKey('Fromagerie d’Eecke')).toBe('fromageriedeecke');
+    expect(supplierKey('Œuf de Cassel')).toBe('oeufdecassel');
   });
 });

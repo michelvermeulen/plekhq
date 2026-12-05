@@ -107,7 +107,8 @@ export const compta = {
 export const catalog = {
   list: async () => check(await supabase.from('catalog_items').select('*, catalog_allergens(*)').order('sort_order').order('id')),
   async save(item) {
-    const { id, catalog_allergens: _a, ...fields } = item;
+    // « supplier » (texte) est recopié par la base depuis supplier_id : on n'envoie que l'identifiant.
+    const { id, catalog_allergens: _a, supplier: _s, ...fields } = item;
     if (id) return check(await supabase.from('catalog_items').update(fields).eq('id', id).select().single());
     const { data: last } = await supabase.from('catalog_items').select('sort_order').order('sort_order', { ascending: false }).limit(1).maybeSingle();
     return check(await supabase.from('catalog_items').insert({ ...fields, sort_order: (last?.sort_order ?? 0) + 1 }).select().single());
@@ -116,6 +117,13 @@ export const catalog = {
   saveAllergens: async (itemId, allergens, verified) =>
     check(await supabase.rpc('save_catalog_allergens', { p_item_id: itemId, p_allergens: allergens, p_verified: verified })),
   allergenTypes: async () => check(await supabase.from('allergen_types').select('*').order('position')),
+};
+
+// ——— Fournisseurs ———
+export const suppliers = {
+  list: async () => check(await supabase.from('suppliers').select('id, name, name_key').order('name')),
+  /** Renvoie le fournisseur existant si le nom normalisé correspond, sinon le crée. */
+  ensure: async (name) => check(await supabase.rpc('ensure_supplier', { p_name: name })),
 };
 
 // ——— Recettes ———

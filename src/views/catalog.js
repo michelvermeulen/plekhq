@@ -1,9 +1,9 @@
-import { catalog as api, message } from '../lib/api.js';
+import { catalog as api, message, suppliers as suppliersApi } from '../lib/api.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { parseNumber, parsePrice, priceEuros, priceToInput } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { confirmSheet, openSheet } from '../lib/sheet.js';
-import { normalizeName } from '../lib/text.js';
+import { normalizeName, supplierKey } from '../lib/text.js';
 import { convert, PACK_UNITS, unitLabel } from '../lib/units.js';
 
 export function packLabel(item) {
@@ -14,6 +14,7 @@ export function packLabel(item) {
 export async function renderCatalog(root) {
   let items = [];
   let types = [];
+  let suppliers = [];
   let query = '';
   let onlyMissing = false;
 
@@ -55,25 +56,25 @@ export async function renderCatalog(root) {
   };
 
   const load = async () => {
-    [items, types] = await Promise.all([api.list(), types.length ? types : api.allergenTypes()]);
+    [items, types, suppliers] = await Promise.all([api.list(), types.length ? types : api.allergenTypes(), suppliersApi.list()]);
     draw();
   };
 
-  const openItem = (item = null) => openReferenceSheet({ item, types, onSaved: load });
+  const openItem = (item = null) => openReferenceSheet({ item, types, suppliers, onSaved: load });
 
   const offs = [
     on(root, 'click', '[data-action=new]', () => openItem()),
     on(root, 'click', '[data-item]', (e, b) => openItem(items.find((i) => i.id === b.dataset.item))),
     on(root, 'click', '[data-missing]', (e, b) => { onlyMissing = b.dataset.missing === '1'; draw(); }),
     on(root, 'input', '#q', (e, input) => { query = input.value; draw(); }),
-    on(root, 'click', '[data-action=import]', () => openImport(items, load)),
+    on(root, 'click', '[data-action=import]', () => openImport(items, suppliers, load)),
   ];
   await load();
   return () => offs.forEach((f) => f());
 }
 
 /** Fenêtre d'une référence : champs, allergènes, vérification. */
-export function openReferenceSheet({ item, types, onSaved }) {
+export function openReferenceSheet({ item, types, suppliers = [], onSaved }) {
   let allergens = (item?.catalog_allergens ?? []).map((a) => ({ allergen: a.allergen, status: a.status, detail: a.detail ?? '', source: a.source }));
   const s = openSheet({
     title: item ? item.ingredient_name : 'Nouvelle référence',
@@ -81,7 +82,11 @@ export function openReferenceSheet({ item, types, onSaved }) {
     body: `
       <form id="ref-form" class="stack" style="gap:16px" novalidate>
         <label class="field">Ingrédient *<input class="input" name="ingredient_name" required value="${esc(item?.ingredient_name ?? '')}"></label>
-        <label class="field">Fournisseur<input class="input" name="supplier" value="${esc(item?.supplier ?? '')}"></label>
+        <div class="stack-8">
+          <label class="field" for="sup-input">Fournisseur</label>
+          <input class="input" id="sup-input" name="supplier" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sup-list" aria-expanded="false" value="${esc(item?.supplier ?? '')}" placeholder="Choisir ou ajouter un fournisseur">
+          <div id="sup-list"></div>
+        </div>
         <div class="grid-2">
           <label class="field">Conditionnement<input class="input" name="pack_qty" inputmode="decimal" value="${esc(item?.pack_qty ? String(item.pack_qty).replace('.', ',') : '')}"></label>
           <label class="field">Unité<select class="select" name="pack_unit"><option value="">—</option>${PACK_UNITS.map((u) => `<option value="${u}" ${item?.pack_unit === u ? 'selected' : ''}>${esc(unitLabel(u))}</option>`).join('')}</select></label>
@@ -121,6 +126,46 @@ export function openReferenceSheet({ item, types, onSaved }) {
     }).join('') : '<p class="caption" style="margin:0">Aucun allergène déclaré.</p>';
   };
   drawAllergens();
+
+  // Autocomplétion des fournisseurs : propose les existants, signale un nouveau nom avant de le créer.
+  const supInput = s.el.querySelector('#sup-input');
+  const supList = s.el.querySelector('#sup-list');
+  let supOpen = false;
+  const exactSupplier = () => {
+    const k = supplierKey(supInput.value);
+    return k ? suppliers.find((x) => x.name_key === k) ?? null : null;
+  };
+  const drawSuppliers = () => {
+    const typed = supInput.value.trim();
+    const k = supplierKey(typed);
+    const exact = exactSupplier();
+    const matches = !supOpen ? [] : suppliers
+      .filter((x) => !k || x.name_key.includes(k))
+      .filter((x) => !exact || x.id !== exact.id || x.name !== typed)
+      .slice(0, 6);
+    supInput.setAttribute('aria-expanded', String(matches.length > 0));
+    let hint = '';
+    if (typed && exact && exact.name !== typed) hint = `<p class="caption strong" style="margin:0;color:var(--sage-ink)">Fournisseur existant : ${esc(exact.name)}</p>`;
+    else if (typed && !exact && matches.length) hint = `<p class="caption" style="margin:0">Touchez un fournisseur ci-dessus, ou gardez « ${esc(typed)} » pour en créer un nouveau.</p>`;
+    else if (typed && !exact) hint = `<p class="notice notice-warn" style="margin:0">Nouveau fournisseur : « ${esc(typed)} » sera ajouté à la liste.</p>`;
+    supList.innerHTML = (matches.length ? `<div class="results" role="listbox" id="sup-options" aria-label="Fournisseurs">${matches.map((x) =>
+      `<button type="button" role="option" data-sup="${x.id}"><span>${esc(x.name)}</span></button>`).join('')}</div>` : '') + hint;
+    supList.style.display = supList.innerHTML ? 'flex' : 'none';
+    supList.style.flexDirection = 'column';
+    supList.style.gap = '8px';
+  };
+  supInput.addEventListener('focus', () => { supOpen = true; drawSuppliers(); });
+  supInput.addEventListener('input', () => { supOpen = true; drawSuppliers(); });
+  supInput.addEventListener('keydown', (e) => { if (e.key === 'Escape' && supOpen) { e.stopPropagation(); supOpen = false; drawSuppliers(); } });
+  supList.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sup]');
+    if (!b) return;
+    supInput.value = suppliers.find((x) => x.id === b.dataset.sup)?.name ?? '';
+    supOpen = false; drawSuppliers();
+  });
+  s.el.addEventListener('focusin', (e) => { if (!e.target.closest('#sup-input, #sup-list')) { supOpen = false; drawSuppliers(); } });
+  drawSuppliers();
+
   s.el.addEventListener('click', (e) => {
     const st = e.target.closest('[data-status]');
     if (st) { const [i, v] = st.dataset.status.split(':'); allergens[i].status = v; allergens[i].source = 'manual'; drawAllergens(); }
@@ -145,7 +190,9 @@ export function openReferenceSheet({ item, types, onSaved }) {
     const price = priceRaw === '' ? null : parsePrice(priceRaw);
     if (priceRaw !== '' && price === null) { msg.innerHTML = notice('alert', 'Prix invalide (ex. 23,75).'); return; }
     try {
-      const saved = await api.save({ id: item?.id, ingredient_name: name, supplier: form.supplier.value.trim() || null, pack_qty: packQty, pack_unit: form.pack_unit.value || null, price_ht_cents: price, purchase_notes: form.purchase_notes.value.trim() || null });
+      const supName = supInput.value.trim();
+      const supplier_id = !supName ? null : (exactSupplier() ?? await suppliersApi.ensure(supName)).id;
+      const saved = await api.save({ id: item?.id, ingredient_name: name, supplier_id, pack_qty: packQty, pack_unit: form.pack_unit.value || null, price_ht_cents: price, purchase_notes: form.purchase_notes.value.trim() || null });
       await api.saveAllergens(saved.id, allergens.map((a) => ({ allergen: a.allergen, status: a.status, detail: a.detail || null, source: a.source ?? 'manual' })), form.verified.checked);
       s.close(); await onSaved?.(saved); toast('Référence enregistrée');
     } catch (err) { msg.innerHTML = notice('alert', message(err)); }
@@ -183,13 +230,13 @@ export function parseCsv(text) {
 
 function sameReference(a, b) {
   if (normalizeName(a.ingredient_name) !== normalizeName(b.ingredient_name)) return false;
-  if (normalizeName(a.supplier ?? '') !== normalizeName(b.supplier ?? '')) return false;
+  if (supplierKey(a.supplier) !== supplierKey(b.supplier)) return false;
   if (!a.pack_unit || !b.pack_unit) return a.pack_unit === b.pack_unit && Number(a.pack_qty ?? 0) === Number(b.pack_qty ?? 0);
   const conv = convert(Number(a.pack_qty), a.pack_unit, b.pack_unit);
   return conv !== null && Math.abs(conv - Number(b.pack_qty)) < 1e-9;
 }
 
-function openImport(existing, onDone) {
+function openImport(existing, suppliers, onDone) {
   const s = openSheet({
     title: 'Importer un fichier CSV',
     body: `<p style="margin:0">Colonnes attendues : ingrédient, fournisseur, quantité, unité, prix HT. Les références déjà présentes sont gardées telles quelles, y compris les prix que vous avez modifiés.</p>
@@ -211,7 +258,18 @@ function openImport(existing, onDone) {
     e.currentTarget.disabled = true;
     let done = 0;
     try {
-      for (const r of rows) { await api.save(r); done++; }
+      const byKey = new Map(suppliers.map((x) => [x.name_key, x.id]));
+      for (const r of rows) {
+        const { supplier, ...fields } = r;
+        let supplier_id = null;
+        if (supplier) {
+          const k = supplierKey(supplier);
+          if (!byKey.has(k)) byKey.set(k, (await suppliersApi.ensure(supplier)).id);
+          supplier_id = byKey.get(k);
+        }
+        await api.save({ ...fields, supplier_id });
+        done++;
+      }
       s.close(); await onDone(); toast(`${done} référence${done > 1 ? 's' : ''} importée${done > 1 ? 's' : ''}`);
     } catch (err) { msg.innerHTML = notice('alert', `${done} importée(s) avant l’erreur : ${message(err)} Relancez l’import pour reprendre, sans doublon.`); await onDone(); }
   });
