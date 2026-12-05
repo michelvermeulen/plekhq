@@ -1,7 +1,7 @@
 import { catalog as catalogApi, message, recipes as api } from '../lib/api.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, notice, on, toast, uuid } from '../lib/dom.js';
-import { euros, parseNumber } from '../lib/format.js';
+import { parseNumber, priceEuros } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { normalizeName } from '../lib/text.js';
 import { RECIPE_UNITS, unitLabel } from '../lib/units.js';
@@ -65,11 +65,11 @@ export async function renderRecipeEdit(root, [id]) {
                 <button type="button" class="icon-btn on-cream danger" data-remove="${i}" aria-label="Retirer ${esc(ing.name)}">${icon('trash', 18)}</button>
               </div>
               ${ing.qty == null ? '<span class="caption strong" style="color:var(--sun-ink)">Quantité à préciser</span>' : ''}
-              ${it && !searching ? `<div class="linked"><span class="row" style="gap:8px;min-width:0"><span style="color:var(--berry-ink);display:flex">${icon('prices', 18)}</span>${esc(`${it.ingredient_name} · ${it.supplier ?? 'Fournisseur ?'} · ${packLabel(it)}${it.price_ht_cents == null ? ' · prix à renseigner' : ` · ${euros(it.price_ht_cents)}`}`)}</span>
+              ${it && !searching ? `<div class="linked"><span class="row" style="gap:8px;min-width:0"><span style="color:var(--berry-ink);display:flex">${icon('prices', 18)}</span>${esc(`${it.ingredient_name} · ${it.supplier ?? 'Fournisseur ?'} · ${packLabel(it)}${it.price_ht_cents == null ? ' · prix à renseigner' : ` · ${priceEuros(it.price_ht_cents)}`}`)}</span>
                 <span class="linked-actions"><button type="button" class="btn btn-sm" data-search="${i}">Changer</button><button type="button" class="btn btn-sm" data-unlink="${i}">Dissocier</button></span></div>`
                 : `<label class="search" style="${searching ? 'border:2px solid var(--forest);color:var(--forest)' : 'border-style:dashed'}">${icon('search', 18)}<input data-search-input="${i}" placeholder="Lier à une référence (nom ou fournisseur)" value="${searching ? esc(searchText) : ''}" aria-label="Rechercher une référence du catalogue"></label>`}
               ${results.length ? `<div class="results" role="listbox" aria-label="Références trouvées">${results.map((x) => `
-                <button type="button" role="option" data-pick="${i}:${x.id}"><span><strong>${esc(x.ingredient_name)}</strong> · ${esc(x.supplier ?? '—')} · ${esc(packLabel(x))}</span>${x.price_ht_cents == null ? '<span class="pill pill-warn">À renseigner</span>' : `<strong>${esc(euros(x.price_ht_cents))}</strong>`}</button>`).join('')}</div>`
+                <button type="button" role="option" data-pick="${i}:${x.id}"><span><strong>${esc(x.ingredient_name)}</strong> · ${esc(x.supplier ?? '—')} · ${esc(packLabel(x))}</span>${x.price_ht_cents == null ? '<span class="pill pill-warn">À renseigner</span>' : `<strong>${esc(priceEuros(x.price_ht_cents))}</strong>`}</button>`).join('')}</div>`
                 : searching && q ? '<p class="caption" style="margin:0">Aucune référence trouvée.</p>' : ''}
             </div>`;
           }).join('')}

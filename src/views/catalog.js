@@ -1,6 +1,6 @@
 import { catalog as api, message } from '../lib/api.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
-import { centsToInput, euros, parseEuros, parseNumber } from '../lib/format.js';
+import { parseNumber, parsePrice, priceEuros, priceToInput } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { confirmSheet, openSheet } from '../lib/sheet.js';
 import { normalizeName } from '../lib/text.js';
@@ -48,7 +48,7 @@ export async function renderCatalog(root) {
     root.querySelector('#rows').innerHTML = shown.length ? `<div class="list">${shown.map((i) => `
       <button type="button" class="list-row" data-item="${i.id}" style="flex-direction:column;align-items:stretch;gap:4px">
         <span class="row-between"><span class="strong" style="font-size:16px">${esc(i.ingredient_name)}</span>
-          ${i.price_ht_cents === null ? '<span class="pill pill-warn">À renseigner</span>' : `<span class="strong" style="font-size:15px">${esc(euros(i.price_ht_cents))} HT</span>`}</span>
+          ${i.price_ht_cents === null ? '<span class="pill pill-warn">À renseigner</span>' : `<span class="strong" style="font-size:15px">${esc(priceEuros(i.price_ht_cents))} HT</span>`}</span>
         <span class="row-between caption" style="font-size:13px"><span>${esc(i.supplier ?? 'Fournisseur ?')}</span><span>${esc(packLabel(i))}</span></span>
       </button>`).join('')}</div>`
       : `<p class="card empty">${items.length ? 'Aucune référence ne correspond.' : 'Le catalogue est vide. Ajoutez une référence ou importez un fichier CSV.'}</p>`;
@@ -86,7 +86,7 @@ export function openReferenceSheet({ item, types, onSaved }) {
           <label class="field">Conditionnement<input class="input" name="pack_qty" inputmode="decimal" value="${esc(item?.pack_qty ? String(item.pack_qty).replace('.', ',') : '')}"></label>
           <label class="field">Unité<select class="select" name="pack_unit"><option value="">—</option>${PACK_UNITS.map((u) => `<option value="${u}" ${item?.pack_unit === u ? 'selected' : ''}>${esc(unitLabel(u))}</option>`).join('')}</select></label>
         </div>
-        <label class="field">Prix HT (€)<input class="input ${item?.price_ht_cents == null ? 'warn' : ''}" name="price" inputmode="decimal" placeholder="À renseigner" value="${esc(centsToInput(item?.price_ht_cents))}">
+        <label class="field">Prix HT (€)<input class="input ${item?.price_ht_cents == null ? 'warn' : ''}" name="price" inputmode="decimal" placeholder="À renseigner" value="${esc(priceToInput(item?.price_ht_cents))}">
           <span class="caption" style="font-weight:500">Sans prix, les recettes qui l’utilisent affichent un calcul incomplet. 0 est un prix valide.</span></label>
         <details open style="background:var(--cream);border-radius:var(--r-md)">
           <summary class="row" style="min-height:48px;padding:0 16px;font-weight:700;cursor:pointer;gap:8px"><span style="color:var(--sage-ink);display:flex">${icon('leaf', 18)}</span>Allergènes de cette référence</summary>
@@ -142,7 +142,7 @@ export function openReferenceSheet({ item, types, onSaved }) {
     const packQty = parseNumber(form.pack_qty.value);
     if (Number.isNaN(packQty) || (packQty !== null && packQty <= 0)) { msg.innerHTML = notice('alert', 'Conditionnement invalide.'); return; }
     const priceRaw = form.price.value.trim();
-    const price = priceRaw === '' ? null : parseEuros(priceRaw);
+    const price = priceRaw === '' ? null : parsePrice(priceRaw);
     if (priceRaw !== '' && price === null) { msg.innerHTML = notice('alert', 'Prix invalide (ex. 23,75).'); return; }
     try {
       const saved = await api.save({ id: item?.id, ingredient_name: name, supplier: form.supplier.value.trim() || null, pack_qty: packQty, pack_unit: form.pack_unit.value || null, price_ht_cents: price, purchase_notes: form.purchase_notes.value.trim() || null });
@@ -176,7 +176,7 @@ export function parseCsv(text) {
     return {
       ingredient_name: c[ci.name], supplier: ci.supplier >= 0 ? c[ci.supplier] || null : null,
       pack_qty: ci.qty >= 0 ? parseNumber(c[ci.qty]) || null : null, pack_unit: UNIT_ALIASES[unitKey] ?? null,
-      price_ht_cents: priceRaw ? parseEuros(priceRaw) : null, source_line: idx + 2,
+      price_ht_cents: priceRaw ? parsePrice(priceRaw) : null, source_line: idx + 2,
     };
   }).filter((r) => r.ingredient_name);
 }

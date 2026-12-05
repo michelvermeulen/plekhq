@@ -3,7 +3,7 @@ import { frenchHolidays, monthDays, monthIndicators, easter } from '../src/lib/c
 import { convert } from '../src/lib/units.js';
 import { recipeCosts, lineCost } from '../src/lib/costs.js';
 import { scaleQty, scaleStep } from '../src/lib/scale.js';
-import { parseEuros } from '../src/lib/format.js';
+import { parseEuros, parsePrice, priceToInput } from '../src/lib/format.js';
 
 describe('calendrier', () => {
   it('Pâques et fériés mobiles 2026', () => {
@@ -104,5 +104,11 @@ describe('saisie des montants', () => {
     expect(parseEuros('1 862,3 €')).toBe(186230);
     expect(parseEuros('0')).toBe(0);
     expect(parseEuros('abc')).toBeNull();
+  });
+  it('prix d’achat jusqu’au millième', () => {
+    expect(parsePrice('0,285')).toBe(28.5);
+    expect(parsePrice('9,9167')).toBe(991.67);
+    expect(priceToInput(28.5)).toBe('0,285');
+    expect(priceToInput(237)).toBe('2,37');
   });
 });

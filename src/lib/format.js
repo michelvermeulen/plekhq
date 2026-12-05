@@ -26,6 +26,25 @@ export function parseEuros(input) {
   return Math.round(Number(s) * 100);
 }
 
+/** Prix d'achat : jusqu'à 4 décimales (« 0,285 » → 28,5 centimes). null si illisible. */
+export function parsePrice(input) {
+  const s = String(input ?? '').replace(/[\s\u00a0\u202f€]/g, '').replace(',', '.');
+  if (!/^\d+(\.\d{0,4})?$/.test(s)) return null;
+  return Math.round(Number(s) * 1000000) / 10000;
+}
+
+export function priceToInput(cents) {
+  if (cents === null || cents === undefined) return '';
+  return (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false });
+}
+
+const eur3 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 3 });
+/** Prix d'achat affiché avec jusqu'à 3 décimales (0,285 €). */
+export function priceEuros(cents) {
+  if (cents === null || cents === undefined || Number.isNaN(Number(cents))) return '—';
+  return eur3.format(Number(cents) / 100);
+}
+
 export function parseNumber(input) {
   const s = String(input ?? '').replace(/[\s  ]/g, '').replace(',', '.');
   if (s === '') return null;
