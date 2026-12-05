@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { frenchHolidays, monthDays, monthIndicators, easter } from '../src/lib/calendar.js';
+import { convert } from '../src/lib/units.js';
+import { recipeCosts, lineCost } from '../src/lib/costs.js';
+import { scaleQty, scaleStep } from '../src/lib/scale.js';
+import { parseEuros } from '../src/lib/format.js';
+
+describe('calendrier', () => {
+  it('Pâques et fériés mobiles 2026', () => {
+    expect(easter(2026)).toEqual({ month: 4, day: 5 });
+    const h = frenchHolidays(2026);
+    expect(h.get('2026-04-06')).toBe('Lundi de Pâques');
+    expect(h.get('2026-05-14')).toBe('Ascension');
+    expect(h.get('2026-05-25')).toBe('Lundi de Pentecôte');
+  });
+  it('décembre 2026 : 22 jours ouverts mardi–samedi hors Noël', () => {
+    const days = monthDays(2026, 12);
+    expect(days.filter((d) => d.open).length).toBe(22);
+    expect(days.find((d) => d.date === '2026-12-25').open).toBe(false);
+  });
+  it('une exception manuelle a priorité', () => {
+    const ex = new Map([['2026-12-25', true], ['2026-12-01', false]]);
+    const days = monthDays(2026, 12, ex);
+    expect(days.find((d) => d.date === '2026-12-25')).toMatchObject({ open: true, exception: true });
+    expect(days.filter((d) => d.open).length).toBe(22);
+  });
+  it('prévisionnel à date, aujourd’hui inclus s’il est ouvert', () => {
+    const days = monthDays(2026, 12);
+    const rev = new Map([['2026-12-01', 61240], ['2026-12-02', 54800], ['2026-12-03', 70190], ['2026-12-07', 5000]]);
+    const r = monthIndicators({ y: 2026, m: 12, days, revenueByDate: rev, targetCents: 1350000, today: '2026-12-04' });
+    expect(r.elapsedOpen).toBe(4);
+    expect(r.revenueCents).toBe(186230);
+    expect(Math.round(r.forecastCents)).toBe(245455);
+    expect(Math.round(r.gapCents)).toBe(-59225);
+  });
+  it('mois futur : zéro jour écoulé ; mois passé : tous', () => {
+    const d = monthDays(2027, 1);
+    expect(monthIndicators({ y: 2027, m: 1, days: d, revenueByDate: new Map(), targetCents: 100, today: '2026-12-04' }).elapsedOpen).toBe(0);
+    const n = monthDays(2026, 11);
+    const r = monthIndicators({ y: 2026, m: 11, days: n, revenueByDate: new Map(), targetCents: 100, today: '2026-12-04' });
+    expect(r.elapsedOpen).toBe(r.totalOpen);
+  });
+  it('objectif manquant : pas de prévisionnel', () => {
+    const r = monthIndicators({ y: 2026, m: 12, days: monthDays(2026, 12), revenueByDate: new Map(), targetCents: null, today: '2026-12-04' });
+    expect(r.forecastCents).toBeNull();
+    expect(r.pctOfTarget).toBeNull();
+  });
+});
+
+describe('unités et coûts', () => {
+  it('conversions dans une même famille seulement', () => {
+    expect(convert(250, 'g', 'kg')).toBe(0.25);
+    expect(convert(5, 'cl', 'ml')).toBe(50);
+    expect(convert(100, 'g', 'ml')).toBeNull();
+  });
+  it('prix manquant = incomplet, prix zéro = valide', () => {
+    expect(lineCost({ qty: 100, unit: 'g' }, { pack_qty: 1, pack_unit: 'kg', price_ht_cents: null })).toEqual({ missing: 'price' });
+    expect(lineCost({ qty: 100, unit: 'g' }, { pack_qty: 1, pack_unit: 'kg', price_ht_cents: 0 })).toEqual({ cents: 0 });
+  });
+  it('coût de revient, prix conseillé, marge', () => {
+    const items = new Map([
+      ['f', { pack_qty: 25, pack_unit: 'kg', price_ht_cents: 2375 }],
+      ['b', { pack_qty: 1, pack_unit: 'kg', price_ht_cents: 980 }],
+    ]);
+    const recipe = { yield_parts: 4, vat_rate: 0.1, price_base: 'cost', coefficient: 3, packaging_cents: 15, labor_cents: 60, other_cents: 10, price_ttc_cents: 450 };
+    const r = recipeCosts(recipe, [{ name: 'Farine', qty: 100, unit: 'g', catalog_item_id: 'f' }, { name: 'Beurre', qty: 70, unit: 'g', catalog_item_id: 'b' }], items);
+    expect(r.complete).toBe(true);
+    expect(r.materialLot).toBeCloseTo(9.5 + 68.6, 5);
+    expect(r.costPart).toBeCloseTo((9.5 + 68.6) / 4 + 85, 5);
+    expect(r.suggestedTTC).toBeCloseTo(r.costPart * 3 * 1.1, 5);
+    expect(r.marginHT).toBeCloseTo(450 / 1.1 - r.costPart, 5);
+  });
+  it('rendement ou TVA manquants : incomplet', () => {
+    const r = recipeCosts({ yield_parts: null, vat_rate: null }, [], new Map());
+    expect(r.complete).toBe(false);
+    expect(r.suggestedTTC).toBeNull();
+  });
+});
+
+describe('proportions', () => {
+  const ings = [
+    { name: 'Farine de blé T65', qty: 100, unit: 'g' },
+    { name: 'Œufs', qty: 2, unit: 'piece' },
+    { name: 'Sucre', qty: 80, unit: 'g' },
+    { name: 'Sel', qty: null, unit: 'pincee' },
+  ];
+  it('×3 depuis la base', () => {
+    expect(scaleQty(100, 3)).toBe(300);
+    expect(scaleQty(2, 3)).toBe(6);
+    expect(scaleQty(null, 3)).toBeNull();
+    expect(scaleQty(100, 1.5)).toBe(150);
+  });
+  it('les étapes liées sont recalculées, pas les réglages', () => {
+    expect(scaleStep('Mélanger les 2 œufs et 80 g de sucre.', ings, 3)).toBe('Mélanger les 6 œufs et 240 g de sucre.');
+    expect(scaleStep('Ajouter 100 g de farine.', ings, 3)).toBe('Ajouter 300 g de farine.');
+    expect(scaleStep('Cuire 20 min à 180 °C.', ings, 3)).toBe('Cuire 20 min à 180 °C.');
+    expect(scaleStep('Laisser reposer 2 heures.', ings, 3)).toBe('Laisser reposer 2 heures.');
+  });
+});
+
+describe('saisie des montants', () => {
+  it('accepte les décimales françaises', () => {
+    expect(parseEuros('612,40')).toBe(61240);
+    expect(parseEuros('1 862,3 €')).toBe(186230);
+    expect(parseEuros('0')).toBe(0);
+    expect(parseEuros('abc')).toBeNull();
+  });
+});

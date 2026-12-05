@@ -1,0 +1,149 @@
+// Accès aux données Supabase. Chaque fonction lève une ApiError avec un code lisible.
+import { createClient } from '@supabase/supabase-js';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config.js';
+import { uuid } from './dom.js';
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'plekhq-auth' },
+});
+
+export class ApiError extends Error {
+  constructor(code, detail) { super(code); this.code = code; this.detail = detail; }
+}
+
+function check({ data, error }) {
+  if (error) {
+    if (!navigator.onLine) throw new ApiError('offline');
+    throw new ApiError(error.code === '42501' ? 'not_authorized' : 'db_error', error.message);
+  }
+  return data;
+}
+
+export const MESSAGES = {
+  offline: 'Pas de connexion : cette action reprendra quand le réseau reviendra.',
+  not_authorized: 'Ce compte n’est pas autorisé.',
+  not_signed_in: 'Session expirée : reconnectez-vous.',
+  db_error: 'Le serveur a refusé l’opération. Réessayez.',
+  missing_key: 'Aucune clé OpenAI : ajoutez-la dans Réglages.',
+  key_refused: 'OpenAI refuse la clé. Vérifiez-la dans Réglages.',
+  quota: 'Quota OpenAI dépassé sur cette clé.',
+  rate_limited: 'OpenAI limite les requêtes : réessayez dans un instant.',
+  model_unavailable: 'Ce modèle n’est pas accessible avec cette clé.',
+  service_unavailable: 'Service indisponible pour le moment. Réessayez.',
+  invalid_output: 'L’analyse n’a pas donné une recette lisible. Réessayez ou modifiez le texte.',
+  empty_text: 'Collez d’abord une recette.',
+  text_too_long: 'Texte trop long (20 000 caractères maximum).',
+  openai_error: 'OpenAI a renvoyé une erreur.',
+  conflict: 'La fiche a été modifiée ailleurs entre-temps.',
+  network: 'Pas de réponse du serveur. Réessayez.',
+};
+export function message(err) {
+  return MESSAGES[err?.code] ?? MESSAGES.db_error;
+}
+
+/** Appelle une fonction Edge avec le jeton de session. */
+export async function callFunction(name, body) {
+  if (!navigator.onLine) throw new ApiError('offline');
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new ApiError('not_signed_in');
+  let res;
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        'x-request-id': uuid(),
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError('network');
+  }
+  let json = null;
+  try { json = await res.json(); } catch { /* ignore */ }
+  if (!res.ok) throw new ApiError(json?.error ?? (res.status === 401 ? 'not_signed_in' : 'service_unavailable'));
+  return json;
+}
+
+// ——— Membres ———
+export async function isMember(userId) {
+  const data = check(await supabase.from('members').select('user_id').eq('user_id', userId).maybeSingle());
+  return !!data;
+}
+
+// ——— Tâches ———
+export const tasks = {
+  list: async () => check(await supabase.from('tasks').select('*').order('done_at', { nullsFirst: true }).order('due_date', { nullsFirst: false }).order('created_at')),
+  create: async (t) => check(await supabase.from('tasks').insert(t).select().single()),
+  update: async (id, t) => check(await supabase.from('tasks').update(t).eq('id', id).select().single()),
+  remove: async (id) => check(await supabase.from('tasks').delete().eq('id', id)),
+};
+
+// ——— Comptabilité ———
+export const compta = {
+  async month(y, m) {
+    const start = `${y}-${String(m).padStart(2, '0')}-01`;
+    const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    const [rev, target, ex] = await Promise.all([
+      supabase.from('revenue_days').select('day, amount_cents').gte('day', start).lte('day', end),
+      supabase.from('monthly_targets').select('*').eq('month', start).maybeSingle(),
+      supabase.from('calendar_exceptions').select('day, is_open').gte('day', start).lte('day', end),
+    ]);
+    return { revenue: check(rev), target: check(target), exceptions: check(ex) };
+  },
+  setRevenue: async (day, amount_cents) => check(await supabase.from('revenue_days').upsert({ day, amount_cents })),
+  removeRevenue: async (day) => check(await supabase.from('revenue_days').delete().eq('day', day)),
+  setException: async (day, is_open) => check(await supabase.from('calendar_exceptions').upsert({ day, is_open })),
+  clearException: async (day) => check(await supabase.from('calendar_exceptions').delete().eq('day', day)),
+  setTarget: async (month, target_cents) => check(await supabase.from('monthly_targets').upsert({ month, target_cents }, { onConflict: 'month' })),
+  async recent(limit = 60) {
+    return check(await supabase.from('revenue_days').select('day, amount_cents').order('day', { ascending: false }).limit(limit));
+  },
+};
+
+// ——— Catalogue ———
+export const catalog = {
+  list: async () => check(await supabase.from('catalog_items').select('*, catalog_allergens(*)').order('sort_order').order('id')),
+  async save(item) {
+    const { id, catalog_allergens: _a, ...fields } = item;
+    if (id) return check(await supabase.from('catalog_items').update(fields).eq('id', id).select().single());
+    const { data: last } = await supabase.from('catalog_items').select('sort_order').order('sort_order', { ascending: false }).limit(1).maybeSingle();
+    return check(await supabase.from('catalog_items').insert({ ...fields, sort_order: (last?.sort_order ?? 0) + 1 }).select().single());
+  },
+  remove: async (id) => check(await supabase.from('catalog_items').delete().eq('id', id)),
+  saveAllergens: async (itemId, allergens, verified) =>
+    check(await supabase.rpc('save_catalog_allergens', { p_item_id: itemId, p_allergens: allergens, p_verified: verified })),
+  allergenTypes: async () => check(await supabase.from('allergen_types').select('*').order('position')),
+};
+
+// ——— Recettes ———
+export const recipes = {
+  list: async () => check(await supabase.from('recipes').select('id, title, yield_parts, online, version, updated_at').order('title')),
+  async get(id) {
+    const [r, ings, pub] = await Promise.all([
+      supabase.from('recipes').select('*').eq('id', id).maybeSingle(),
+      supabase.from('recipe_ingredients').select('*').eq('recipe_id', id).order('position'),
+      supabase.from('public_allergens').select('*').eq('recipe_id', id).maybeSingle(),
+    ]);
+    return { recipe: check(r), ingredients: check(ings), published: check(pub) };
+  },
+  /** Sauvegarde idempotente : même attempt_id ⇒ même résultat, jamais de doublon. */
+  async save({ id, attemptId, baseVersion, recipe, ingredients }) {
+    const data = check(await supabase.rpc('save_recipe', {
+      p_recipe_id: id, p_attempt_id: attemptId, p_base_version: baseVersion, p_recipe: recipe, p_ingredients: ingredients,
+    }));
+    if (data?.status === 'conflict') throw new ApiError('conflict', data);
+    // Confirmation : relecture du même enregistrement après écriture.
+    const back = check(await supabase.from('recipes').select('id, version').eq('id', id).maybeSingle());
+    if (!back || back.version < data.version) throw new ApiError('db_error', 'readback');
+    return data;
+  },
+  setOnline: async (id, online) => check(await supabase.rpc('set_recipe_online', { p_recipe_id: id, p_online: online })),
+  remove: async (id) => check(await supabase.from('recipes').delete().eq('id', id)),
+};
+
+export const registry = {
+  list: async () => check(await supabase.from('public_allergens').select('recipe_id, public_name, contains, traces, updated_at').order('public_name')),
+};

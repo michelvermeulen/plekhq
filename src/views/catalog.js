@@ -1,0 +1,218 @@
+import { catalog as api, message } from '../lib/api.js';
+import { esc, notice, on, toast } from '../lib/dom.js';
+import { centsToInput, euros, parseEuros, parseNumber } from '../lib/format.js';
+import { icon } from '../lib/icons.js';
+import { confirmSheet, openSheet } from '../lib/sheet.js';
+import { normalizeName } from '../lib/text.js';
+import { convert, PACK_UNITS, unitLabel } from '../lib/units.js';
+
+export function packLabel(item) {
+  if (!item?.pack_qty || !item?.pack_unit) return 'Conditionnement ?';
+  return `${String(item.pack_qty).replace('.', ',')} ${unitLabel(item.pack_unit, Number(item.pack_qty))}`;
+}
+
+export async function renderCatalog(root) {
+  let items = [];
+  let types = [];
+  let query = '';
+  let onlyMissing = false;
+
+  root.innerHTML = `
+    <main class="screen">
+      <header class="screen-head">
+        <div class="row">
+          <span class="badge-icon m-prices">${icon('prices')}</span>
+          <div class="stack-8" style="gap:4px"><h1 class="title">Prix matières</h1><span class="label" id="count"></span></div>
+        </div>
+        <button type="button" class="icon-btn btn-primary" style="border-radius:var(--r-md);background:var(--forest);color:#fff;box-shadow:0 3px 0 var(--forest-deep)" data-action="new" aria-label="Ajouter une référence">${icon('plus', 22, 2.4)}</button>
+      </header>
+      <div class="stack">
+        <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Nom, fournisseur ou référence" aria-label="Rechercher dans le catalogue"></label>
+        <div class="chips">
+          <button type="button" class="chip" data-missing="0" aria-pressed="true">Toutes</button>
+          <button type="button" class="chip" data-missing="1" aria-pressed="false" id="missing-chip">À renseigner</button>
+          <button type="button" class="chip" data-action="import">${icon('upload', 16)} Importer CSV</button>
+        </div>
+      </div>
+      <div id="rows"></div>
+    </main>`;
+
+  const draw = () => {
+    const q = normalizeName(query);
+    const missing = items.filter((i) => i.price_ht_cents === null).length;
+    root.querySelector('#count').textContent = `${items.length} référence${items.length > 1 ? 's' : ''}${missing ? ` · ${missing} à renseigner` : ''}`;
+    root.querySelector('#missing-chip').textContent = `À renseigner${missing ? ` · ${missing}` : ''}`;
+    root.querySelectorAll('[data-missing]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.missing === '1') === onlyMissing)));
+    const shown = items.filter((i) => (!onlyMissing || i.price_ht_cents === null)
+      && (!q || normalizeName(`${i.ingredient_name} ${i.supplier ?? ''}`).includes(q)));
+    root.querySelector('#rows').innerHTML = shown.length ? `<div class="list">${shown.map((i) => `
+      <button type="button" class="list-row" data-item="${i.id}" style="flex-direction:column;align-items:stretch;gap:4px">
+        <span class="row-between"><span class="strong" style="font-size:16px">${esc(i.ingredient_name)}</span>
+          ${i.price_ht_cents === null ? '<span class="pill pill-warn">À renseigner</span>' : `<span class="strong" style="font-size:15px">${esc(euros(i.price_ht_cents))} HT</span>`}</span>
+        <span class="row-between caption" style="font-size:13px"><span>${esc(i.supplier ?? 'Fournisseur ?')}</span><span>${esc(packLabel(i))}</span></span>
+      </button>`).join('')}</div>`
+      : `<p class="card empty">${items.length ? 'Aucune référence ne correspond.' : 'Le catalogue est vide. Ajoutez une référence ou importez un fichier CSV.'}</p>`;
+  };
+
+  const load = async () => {
+    [items, types] = await Promise.all([api.list(), types.length ? types : api.allergenTypes()]);
+    draw();
+  };
+
+  const openItem = (item = null) => openReferenceSheet({ item, types, onSaved: load });
+
+  const offs = [
+    on(root, 'click', '[data-action=new]', () => openItem()),
+    on(root, 'click', '[data-item]', (e, b) => openItem(items.find((i) => i.id === b.dataset.item))),
+    on(root, 'click', '[data-missing]', (e, b) => { onlyMissing = b.dataset.missing === '1'; draw(); }),
+    on(root, 'input', '#q', (e, input) => { query = input.value; draw(); }),
+    on(root, 'click', '[data-action=import]', () => openImport(items, load)),
+  ];
+  await load();
+  return () => offs.forEach((f) => f());
+}
+
+/** Fenêtre d'une référence : champs, allergènes, vérification. */
+export function openReferenceSheet({ item, types, onSaved }) {
+  let allergens = (item?.catalog_allergens ?? []).map((a) => ({ allergen: a.allergen, status: a.status, detail: a.detail ?? '', source: a.source }));
+  const s = openSheet({
+    title: item ? item.ingredient_name : 'Nouvelle référence',
+    labelledIcon: `<span class="badge-icon m-prices" style="width:44px;height:44px">${icon('prices', 22)}</span>`,
+    body: `
+      <form id="ref-form" class="stack" style="gap:16px" novalidate>
+        <label class="field">Ingrédient *<input class="input" name="ingredient_name" required value="${esc(item?.ingredient_name ?? '')}"></label>
+        <label class="field">Fournisseur<input class="input" name="supplier" value="${esc(item?.supplier ?? '')}"></label>
+        <div class="grid-2">
+          <label class="field">Conditionnement<input class="input" name="pack_qty" inputmode="decimal" value="${esc(item?.pack_qty ? String(item.pack_qty).replace('.', ',') : '')}"></label>
+          <label class="field">Unité<select class="select" name="pack_unit"><option value="">—</option>${PACK_UNITS.map((u) => `<option value="${u}" ${item?.pack_unit === u ? 'selected' : ''}>${esc(unitLabel(u))}</option>`).join('')}</select></label>
+        </div>
+        <label class="field">Prix HT (€)<input class="input ${item?.price_ht_cents == null ? 'warn' : ''}" name="price" inputmode="decimal" placeholder="À renseigner" value="${esc(centsToInput(item?.price_ht_cents))}">
+          <span class="caption" style="font-weight:500">Sans prix, les recettes qui l’utilisent affichent un calcul incomplet. 0 est un prix valide.</span></label>
+        <details open style="background:var(--cream);border-radius:var(--r-md)">
+          <summary class="row" style="min-height:48px;padding:0 16px;font-weight:700;cursor:pointer;gap:8px"><span style="color:var(--sage-ink);display:flex">${icon('leaf', 18)}</span>Allergènes de cette référence</summary>
+          <div class="stack" style="padding:0 16px 16px">
+            <div id="allergens" class="stack-8"></div>
+            <label class="field">Ajouter un allergène<select class="select" id="add-allergen"><option value="">Choisir…</option>${types.map((t) => `<option value="${t.code}">${esc(t.label)}</option>`).join('')}</select></label>
+            <label class="check"><input type="checkbox" name="verified" ${item?.allergens_verified ? 'checked' : ''}>Vérifié sur l’étiquette ou la fiche fournisseur</label>
+            <span class="caption">Une référence sans allergène se vérifie aussi : cochez la case. Les recettes en ligne qui l’utilisent mettent le registre public à jour.</span>
+          </div>
+        </details>
+        <details style="background:var(--cream);border-radius:var(--r-md)">
+          <summary class="row" style="min-height:48px;padding:0 16px;font-weight:700;cursor:pointer">Notes d’achat</summary>
+          <div style="padding:0 16px 16px"><textarea class="textarea" name="purchase_notes" rows="3" aria-label="Notes d’achat" placeholder="Minimum de commande, délai…">${esc(item?.purchase_notes ?? '')}</textarea></div>
+        </details>
+        <div id="ref-msg"></div>
+      </form>`,
+    foot: `${item ? `<button type="button" class="btn btn-danger" data-delete style="flex:0 0 auto">${icon('trash', 18)}</button>` : ''}<button type="submit" form="ref-form" class="btn btn-primary">Enregistrer</button>`,
+  });
+  const box = s.el.querySelector('#allergens');
+  const drawAllergens = () => {
+    box.innerHTML = allergens.length ? allergens.map((a, i) => {
+      const t = types.find((x) => x.code === a.allergen);
+      return `<div class="card" style="padding:12px;gap:8px">
+        <div class="row-between"><span class="stack-8" style="gap:2px"><span class="strong">${esc(t?.label ?? a.allergen)}</span>${a.source === 'ai' ? '<span class="caption" style="color:var(--sun-ink)">Proposé par l’IA</span>' : ''}</span>
+          <span class="row" style="gap:4px">
+            <button type="button" class="chip" style="min-height:36px" data-status="${i}:present" aria-pressed="${a.status === 'present'}">Présent</button>
+            <button type="button" class="chip" style="min-height:36px" data-status="${i}:traces" aria-pressed="${a.status === 'traces'}">Traces</button>
+            <button type="button" class="icon-btn on-cream danger" data-rm="${i}" aria-label="Retirer ${esc(t?.label ?? a.allergen)}">${icon('close', 18)}</button>
+          </span></div>
+        ${['gluten', 'fruits_a_coque'].includes(a.allergen) ? `<input class="input" style="min-height:44px" data-detail="${i}" placeholder="${a.allergen === 'gluten' ? 'Céréale (ex. blé)' : 'Fruit (ex. noisette)'}" value="${esc(a.detail)}" aria-label="Précision">` : ''}
+      </div>`;
+    }).join('') : '<p class="caption" style="margin:0">Aucun allergène déclaré.</p>';
+  };
+  drawAllergens();
+  s.el.addEventListener('click', (e) => {
+    const st = e.target.closest('[data-status]');
+    if (st) { const [i, v] = st.dataset.status.split(':'); allergens[i].status = v; allergens[i].source = 'manual'; drawAllergens(); }
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { allergens.splice(Number(rm.dataset.rm), 1); drawAllergens(); }
+  });
+  s.el.addEventListener('input', (e) => { const d = e.target.closest('[data-detail]'); if (d) allergens[d.dataset.detail].detail = d.value; });
+  s.el.querySelector('#add-allergen').addEventListener('change', (e) => {
+    const code = e.target.value; e.target.value = '';
+    if (code && !allergens.some((a) => a.allergen === code)) { allergens.push({ allergen: code, status: 'present', detail: '', source: 'manual' }); drawAllergens(); }
+  });
+
+  const form = s.el.querySelector('form');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = form.querySelector('#ref-msg');
+    const name = form.ingredient_name.value.trim();
+    if (!name) { msg.innerHTML = notice('alert', 'Le nom de l’ingrédient est obligatoire.'); return; }
+    const packQty = parseNumber(form.pack_qty.value);
+    if (Number.isNaN(packQty) || (packQty !== null && packQty <= 0)) { msg.innerHTML = notice('alert', 'Conditionnement invalide.'); return; }
+    const priceRaw = form.price.value.trim();
+    const price = priceRaw === '' ? null : parseEuros(priceRaw);
+    if (priceRaw !== '' && price === null) { msg.innerHTML = notice('alert', 'Prix invalide (ex. 23,75).'); return; }
+    try {
+      const saved = await api.save({ id: item?.id, ingredient_name: name, supplier: form.supplier.value.trim() || null, pack_qty: packQty, pack_unit: form.pack_unit.value || null, price_ht_cents: price, purchase_notes: form.purchase_notes.value.trim() || null });
+      await api.saveAllergens(saved.id, allergens.map((a) => ({ allergen: a.allergen, status: a.status, detail: a.detail || null, source: a.source ?? 'manual' })), form.verified.checked);
+      s.close(); await onSaved?.(saved); toast('Référence enregistrée');
+    } catch (err) { msg.innerHTML = notice('alert', message(err)); }
+  });
+  s.el.querySelector('[data-delete]')?.addEventListener('click', async () => {
+    if (!(await confirmSheet({ title: 'Supprimer la référence ?', message: `« ${item.ingredient_name} » sera supprimée. Les recettes qui l’utilisent perdront ce lien.`, confirmLabel: 'Supprimer', danger: true }))) return;
+    try { await api.remove(item.id); s.close(); await onSaved?.(); toast('Référence supprimée'); } catch (err) { toast(message(err)); }
+  });
+  return s;
+}
+
+// ——— Import CSV : ajoute les références manquantes, préserve les prix déjà saisis, évite les doublons ———
+const UNIT_ALIASES = { g: 'g', gr: 'g', gramme: 'g', grammes: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', cl: 'cl', l: 'l', litre: 'l', litres: 'l', piece: 'piece', pieces: 'piece', pce: 'piece', u: 'piece', unite: 'piece', unites: 'piece' };
+
+export function parseCsv(text) {
+  const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+  if (!lines.length) return [];
+  const sep = (lines[0].match(/;/g) ?? []).length >= (lines[0].match(/,/g) ?? []).length ? ';' : ',';
+  const split = (l) => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map((x) => x.trim()); };
+  const head = split(lines[0]).map((h) => normalizeName(h));
+  const col = (...names) => head.findIndex((h) => names.some((n) => h.startsWith(n)));
+  const ci = { name: col('ingredient', 'produit', 'nom', 'article'), supplier: col('fournisseur'), qty: col('quantite', 'conditionnement', 'qte'), unit: col('unite'), price: col('prix') };
+  if (ci.name < 0) throw new Error('Colonne « ingrédient » introuvable.');
+  return lines.slice(1).map((l, idx) => {
+    const c = split(l);
+    const unitKey = normalizeName(c[ci.unit] ?? '').replace(/ /g, '');
+    const priceRaw = (c[ci.price] ?? '').trim();
+    return {
+      ingredient_name: c[ci.name], supplier: ci.supplier >= 0 ? c[ci.supplier] || null : null,
+      pack_qty: ci.qty >= 0 ? parseNumber(c[ci.qty]) || null : null, pack_unit: UNIT_ALIASES[unitKey] ?? null,
+      price_ht_cents: priceRaw ? parseEuros(priceRaw) : null, source_line: idx + 2,
+    };
+  }).filter((r) => r.ingredient_name);
+}
+
+function sameReference(a, b) {
+  if (normalizeName(a.ingredient_name) !== normalizeName(b.ingredient_name)) return false;
+  if (normalizeName(a.supplier ?? '') !== normalizeName(b.supplier ?? '')) return false;
+  if (!a.pack_unit || !b.pack_unit) return a.pack_unit === b.pack_unit && Number(a.pack_qty ?? 0) === Number(b.pack_qty ?? 0);
+  const conv = convert(Number(a.pack_qty), a.pack_unit, b.pack_unit);
+  return conv !== null && Math.abs(conv - Number(b.pack_qty)) < 1e-9;
+}
+
+function openImport(existing, onDone) {
+  const s = openSheet({
+    title: 'Importer un fichier CSV',
+    body: `<p style="margin:0">Colonnes attendues : ingrédient, fournisseur, quantité, unité, prix HT. Les références déjà présentes sont gardées telles quelles, y compris les prix que vous avez modifiés.</p>
+      <label class="field">Fichier<input class="input" type="file" accept=".csv,text/csv" id="csv" style="padding-top:12px"></label><div id="imp-msg"></div>`,
+    foot: '<button type="button" class="btn btn-primary" data-run disabled>Importer</button>',
+  });
+  let rows = [];
+  const msg = s.el.querySelector('#imp-msg');
+  s.el.querySelector('#csv').addEventListener('change', async (e) => {
+    try {
+      rows = parseCsv(await e.target.files[0].text());
+      const fresh = rows.filter((r) => !existing.some((x) => sameReference(r, x)));
+      rows = fresh;
+      msg.innerHTML = notice('ok', `${fresh.length} nouvelle${fresh.length > 1 ? 's' : ''} référence${fresh.length > 1 ? 's' : ''} à ajouter, ${fresh.filter((r) => r.price_ht_cents === null).length} sans prix.`);
+      s.el.querySelector('[data-run]').disabled = fresh.length === 0;
+    } catch (err) { msg.innerHTML = notice('alert', err.message); }
+  });
+  s.el.querySelector('[data-run]').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    let done = 0;
+    try {
+      for (const r of rows) { await api.save(r); done++; }
+      s.close(); await onDone(); toast(`${done} référence${done > 1 ? 's' : ''} importée${done > 1 ? 's' : ''}`);
+    } catch (err) { msg.innerHTML = notice('alert', `${done} importée(s) avant l’erreur : ${message(err)} Relancez l’import pour reprendre, sans doublon.`); await onDone(); }
+  });
+}
