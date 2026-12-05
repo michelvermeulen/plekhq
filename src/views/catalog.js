@@ -16,7 +16,7 @@ export async function renderCatalog(root) {
   let types = [];
   let suppliers = [];
   let query = '';
-  let onlyMissing = false;
+  let filter = 'all'; // all | price | allergens
 
   root.innerHTML = `
     <main class="screen">
@@ -30,22 +30,52 @@ export async function renderCatalog(root) {
       <div class="stack">
         <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Nom, fournisseur ou référence" aria-label="Rechercher dans le catalogue"></label>
         <div class="chips">
-          <button type="button" class="chip" data-missing="0" aria-pressed="true">Toutes</button>
-          <button type="button" class="chip" data-missing="1" aria-pressed="false" id="missing-chip">À renseigner</button>
+          <button type="button" class="chip" data-filter="all" aria-pressed="true">Toutes</button>
+          <button type="button" class="chip" data-filter="price" aria-pressed="false" id="missing-chip">Prix à renseigner</button>
+          <button type="button" class="chip" data-filter="allergens" aria-pressed="false" id="verify-chip">Allergènes à vérifier</button>
           <button type="button" class="chip" data-action="import">${icon('upload', 16)} Importer CSV</button>
         </div>
       </div>
       <div id="rows"></div>
     </main>`;
 
+  const allergenSummary = (i) => {
+    const list = (i.catalog_allergens ?? []).slice().sort((a, b) => (types.find((t) => t.code === a.allergen)?.position ?? 99) - (types.find((t) => t.code === b.allergen)?.position ?? 99));
+    if (!list.length) return 'Aucun allergène déclaré';
+    return list.map((a) => `${types.find((t) => t.code === a.allergen)?.label ?? a.allergen}${a.detail ? ` (${a.detail})` : ''}${a.status === 'traces' ? ' — traces' : ''}`).join(' · ');
+  };
+
   const draw = () => {
     const q = normalizeName(query);
     const missing = items.filter((i) => i.price_ht_cents === null).length;
-    root.querySelector('#count').textContent = `${items.length} référence${items.length > 1 ? 's' : ''}${missing ? ` · ${missing} à renseigner` : ''}`;
-    root.querySelector('#missing-chip').textContent = `À renseigner${missing ? ` · ${missing}` : ''}`;
-    root.querySelectorAll('[data-missing]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.missing === '1') === onlyMissing)));
-    const shown = items.filter((i) => (!onlyMissing || i.price_ht_cents === null)
+    const toVerify = items.filter((i) => !i.allergens_verified).length;
+    root.querySelector('#count').textContent = `${items.length} référence${items.length > 1 ? 's' : ''}${missing ? ` · ${missing} prix à renseigner` : ''}`;
+    root.querySelector('#missing-chip').textContent = `Prix à renseigner${missing ? ` · ${missing}` : ''}`;
+    root.querySelector('#verify-chip').textContent = `Allergènes à vérifier${toVerify ? ` · ${toVerify}` : ''}`;
+    root.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
+    const shown = items.filter((i) => (filter !== 'price' || i.price_ht_cents === null)
+      && (filter !== 'allergens' || !i.allergens_verified)
       && (!q || normalizeName(`${i.ingredient_name} ${i.supplier ?? ''}`).includes(q)));
+
+    if (filter === 'allergens') {
+      root.querySelector('#rows').innerHTML = shown.length ? `
+        <p class="caption" style="margin:0 0 12px">Comparez avec l’étiquette ou la fiche fournisseur. Si c’est juste, touchez « Vérifié » ; sinon, ouvrez la référence pour corriger. Les recettes en ligne qui l’utilisent mettent alors le registre public à jour.</p>
+        <div class="list">${shown.map((i) => {
+          const fromAi = (i.catalog_allergens ?? []).some((a) => a.source === 'ai');
+          return `<div class="row" style="padding:12px 0;align-items:center">
+            <button type="button" data-item="${i.id}" style="all:unset;flex:1;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0">
+              <span class="strong" style="font-size:16px">${esc(i.ingredient_name)}</span>
+              <span class="caption" style="font-size:13px">${esc(i.supplier ?? 'Fournisseur ?')}${i.purchase_notes?.startsWith('Produit') ? ` · ${esc(i.purchase_notes.replace(/^Produit : /, '').split(' · ')[0])}` : ''}</span>
+              <span style="font-size:14px;line-height:20px;font-weight:600">${esc(allergenSummary(i))}</span>
+              ${fromAi ? '<span class="caption" style="color:var(--sun-ink);font-weight:600">Proposé par l’IA</span>' : ''}
+            </button>
+            <button type="button" class="btn btn-sm" style="flex:none;border-color:var(--sage-ink);color:var(--sage-ink)" data-verify="${i.id}" aria-label="Marquer ${esc(i.ingredient_name)} comme vérifié">${icon('tick', 18, 2.4)}Vérifié</button>
+          </div>`;
+        }).join('')}</div>`
+        : `<p class="card empty">${toVerify ? 'Aucune référence ne correspond.' : 'Toutes les références sont vérifiées.'}</p>`;
+      return;
+    }
+
     root.querySelector('#rows').innerHTML = shown.length ? `<div class="list">${shown.map((i) => `
       <button type="button" class="list-row" data-item="${i.id}" style="flex-direction:column;align-items:stretch;gap:4px">
         <span class="row-between"><span class="strong" style="font-size:16px">${esc(i.ingredient_name)}</span>
@@ -65,7 +95,19 @@ export async function renderCatalog(root) {
   const offs = [
     on(root, 'click', '[data-action=new]', () => openItem()),
     on(root, 'click', '[data-item]', (e, b) => openItem(items.find((i) => i.id === b.dataset.item))),
-    on(root, 'click', '[data-missing]', (e, b) => { onlyMissing = b.dataset.missing === '1'; draw(); }),
+    on(root, 'click', '[data-filter]', (e, b) => { filter = b.dataset.filter; draw(); }),
+    on(root, 'click', '[data-verify]', async (e, b) => {
+      const item = items.find((i) => i.id === b.dataset.verify);
+      b.disabled = true;
+      try {
+        // Valider confirme la liste telle qu'affichée : elle devient une déclaration de l'équipe.
+        await api.saveAllergens(item.id, (item.catalog_allergens ?? []).map((a) => ({ allergen: a.allergen, status: a.status, detail: a.detail ?? null, source: 'manual' })), true);
+        item.allergens_verified = true;
+        item.catalog_allergens = (item.catalog_allergens ?? []).map((a) => ({ ...a, source: 'manual' }));
+        draw();
+        toast(`${item.ingredient_name} : allergènes vérifiés`);
+      } catch (err) { b.disabled = false; toast(message(err)); }
+    }),
     on(root, 'input', '#q', (e, input) => { query = input.value; draw(); }),
     on(root, 'click', '[data-action=import]', () => openImport(items, suppliers, load)),
   ];
@@ -193,7 +235,8 @@ export function openReferenceSheet({ item, types, suppliers = [], onSaved }) {
       const supName = supInput.value.trim();
       const supplier_id = !supName ? null : (exactSupplier() ?? await suppliersApi.ensure(supName)).id;
       const saved = await api.save({ id: item?.id, ingredient_name: name, supplier_id, pack_qty: packQty, pack_unit: form.pack_unit.value || null, price_ht_cents: price, purchase_notes: form.purchase_notes.value.trim() || null });
-      await api.saveAllergens(saved.id, allergens.map((a) => ({ allergen: a.allergen, status: a.status, detail: a.detail || null, source: a.source ?? 'manual' })), form.verified.checked);
+      const verified = form.verified.checked;
+      await api.saveAllergens(saved.id, allergens.map((a) => ({ allergen: a.allergen, status: a.status, detail: a.detail || null, source: verified ? 'manual' : (a.source ?? 'manual') })), verified);
       s.close(); await onSaved?.(saved); toast('Référence enregistrée');
     } catch (err) { msg.innerHTML = notice('alert', message(err)); }
   });
