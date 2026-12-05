@@ -79,6 +79,15 @@ export const tasks = {
   create: async (t) => check(await supabase.from('tasks').insert(t).select().single()),
   update: async (id, t) => check(await supabase.from('tasks').update(t).eq('id', id).select().single()),
   remove: async (id) => check(await supabase.from('tasks').delete().eq('id', id)),
+  /** Crée l'occurrence suivante d'une tâche récurrente. Déjà créée (même série, même date) : on la garde. */
+  async createNext(task, due_date) {
+    const next = { title: task.title, notes: task.notes, priority: task.priority, recurrence: task.recurrence,
+      recurrence_interval: task.recurrence_interval, moment: task.moment, series_id: task.series_id ?? task.id, due_date };
+    const { error } = await supabase.from('tasks').insert(next);
+    if (error && error.code !== '23505') check({ error });
+  },
+  /** Rattache une tâche récurrente à sa série (la première occurrence est la série). */
+  ensureSeries: async (task) => (task.series_id ? task : check(await supabase.from('tasks').update({ series_id: task.id }).eq('id', task.id).select().single())),
 };
 
 // ——— Comptabilité ———
@@ -98,6 +107,7 @@ export const compta = {
   setException: async (day, is_open) => check(await supabase.from('calendar_exceptions').upsert({ day, is_open })),
   clearException: async (day) => check(await supabase.from('calendar_exceptions').delete().eq('day', day)),
   setTarget: async (month, target_cents) => check(await supabase.from('monthly_targets').upsert({ month, target_cents }, { onConflict: 'month' })),
+  exceptionsBetween: async (from, to) => check(await supabase.from('calendar_exceptions').select('day, is_open').gte('day', from).lte('day', to)),
   async recent(limit = 60) {
     return check(await supabase.from('revenue_days').select('day, amount_cents').order('day', { ascending: false }).limit(limit));
   },

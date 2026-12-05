@@ -140,3 +140,24 @@ describe('ratio matière moyen', () => {
     expect(r.excluded.map((x) => x.reason)).toEqual(['Coût matière incomplet', 'Prix de vente à saisir']);
   });
 });
+
+import { nextDue } from '../src/lib/recurrence.js';
+import { monthDays as md } from '../src/lib/calendar.js';
+describe('tâches récurrentes', () => {
+  it('quotidienne, hebdomadaire, mensuelle, annuelle', () => {
+    expect(nextDue({ rule: 'daily', due: '2026-12-05', today: '2026-12-05' })).toBe('2026-12-06');
+    expect(nextDue({ rule: 'weekly', due: '2026-12-05', today: '2026-12-05' })).toBe('2026-12-12');
+    expect(nextDue({ rule: 'weekly', interval: 2, due: '2026-12-05', today: '2026-12-05' })).toBe('2026-12-19');
+    expect(nextDue({ rule: 'monthly', due: '2026-01-31', today: '2026-01-31' })).toBe('2026-02-28');
+    expect(nextDue({ rule: 'yearly', due: '2026-12-05', today: '2026-12-05' })).toBe('2027-12-05');
+  });
+  it('les occurrences manquées ne s’empilent pas', () => {
+    expect(nextDue({ rule: 'daily', due: '2026-11-20', today: '2026-12-05' })).toBe('2026-12-05');
+    expect(nextDue({ rule: 'weekly', due: '2026-11-07', today: '2026-12-05' })).toBe('2026-12-05');
+  });
+  it('jours d’ouverture : saute dimanche, lundi et les fériés', () => {
+    const open = (d) => { const [y, m] = d.split('-').map(Number); return md(y, m).find((x) => x.date === d)?.open; };
+    expect(nextDue({ rule: 'open_days', due: '2026-12-05', today: '2026-12-05', isOpen: open })).toBe('2026-12-08');
+    expect(nextDue({ rule: 'open_days', due: '2026-12-24', today: '2026-12-24', isOpen: open })).toBe('2026-12-26');
+  });
+});
