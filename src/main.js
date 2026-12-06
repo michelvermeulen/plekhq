@@ -6,6 +6,7 @@ import { closeAllSheets } from './lib/sheet.js';
 import { renderLogin, renderNotAllowed } from './views/login.js';
 import { renderHome } from './views/home.js';
 import { renderTasks } from './views/tasks.js';
+import { renderShopping } from './views/shopping.js';
 import { renderCompta } from './views/compta.js';
 import { renderRecipes } from './views/recipes.js';
 import { renderRecipe } from './views/recipe.js';
@@ -18,6 +19,7 @@ const app = document.getElementById('app');
 const ROUTES = [
   { re: /^\/?$/, tab: 'home', view: renderHome },
   { re: /^\/taches$/, tab: 'tasks', view: renderTasks },
+  { re: /^\/courses$/, tab: 'tasks', view: renderShopping },
   { re: /^\/compta(?:\/(\d{4})-(\d{2}))?$/, tab: 'compta', view: renderCompta },
   { re: /^\/recettes$/, tab: 'recipes', view: renderRecipes },
   { re: /^\/recettes\/([0-9a-f-]{36})$/, tab: 'recipes', view: renderRecipe, noTabs: true },

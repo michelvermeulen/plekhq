@@ -5,6 +5,7 @@ import { shortDate } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { MOMENTS, momentRank, nextDue, RECURRENCES, recurrenceLabel } from '../lib/recurrence.js';
 import { confirmSheet, openSheet } from '../lib/sheet.js';
+import { tasksSwitch } from './shopping.js';
 
 const MOMENT_LABEL = Object.fromEntries(MOMENTS);
 const repeatIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
@@ -36,6 +37,7 @@ export async function renderTasks(root) {
         </div>
         <button class="btn btn-primary btn-sm" type="button" data-action="new">${icon('plus', 20, 2.4)}Nouvelle</button>
       </header>
+      ${tasksSwitch('tasks')}
       <div class="stack">
         <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Rechercher dans les titres et notes" aria-label="Rechercher une tâche"></label>
         <div class="chips" role="group" aria-label="Filtres">

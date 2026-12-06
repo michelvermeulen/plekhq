@@ -7,6 +7,7 @@ const P = {
   prices: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.5"/>',
   settings: '<circle cx="15" cy="7" r="2.5" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M4 7h8.5M17.5 7H20M4 17h3.5M12.5 17H20"/><circle cx="15" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/>',
   search: '<circle cx="11" cy="11" r="6.5" fill="currentColor" fill-opacity=".2" stroke="none"/><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  cart: '<path d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M3 3h2.2l.8 3m0 0h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7zM9.5 20h.01M17 20h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="m15 18-6-6 6-6"/>',

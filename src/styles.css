@@ -179,3 +179,8 @@ h1, h2, h3 { margin: 0; }
 /* Connexion */
 .login { min-height: calc(100dvh - var(--safe-top)); display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
 .login .card { width: 100%; max-width: 420px; }
+
+/* Bascule Tâches / Courses */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--paper); border: 1.5px solid var(--line); border-radius: 999px; }
+.seg a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: 999px; text-decoration: none; color: var(--ink-soft); font-weight: 600; font-size: 15px; }
+.seg a[aria-current="page"] { background: var(--sun); color: var(--sun-ink); font-weight: 700; }

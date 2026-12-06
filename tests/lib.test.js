@@ -161,3 +161,32 @@ describe('tâches récurrentes', () => {
     expect(nextDue({ rule: 'open_days', due: '2026-12-24', today: '2026-12-24', isOpen: open })).toBe('2026-12-26');
   });
 });
+
+import { groupBySupplier, itemSuggestions, resolveSupplier, supplierSuggestions } from '../src/lib/shopping.js';
+describe('liste de courses', () => {
+  const suppliers = [{ id: 's1', name: 'Metro', name_key: 'metro' }, { id: 's2', name: 'Le Fournil', name_key: 'lefournil' }];
+  const byId = new Map(suppliers.map((s) => [s.id, s]));
+  it('fournisseur enregistré reconnu malgré la casse, sinon texte libre', () => {
+    expect(resolveSupplier(' METRO ', suppliers)).toEqual({ supplier_id: 's1', supplier_name: null });
+    expect(resolveSupplier('Marché du jeudi', suppliers)).toEqual({ supplier_id: null, supplier_name: 'Marché du jeudi' });
+    expect(resolveSupplier('', suppliers)).toEqual({ supplier_id: null, supplier_name: null });
+  });
+  it('suggestions d’articles : catalogue puis historique, sans doublon', () => {
+    const catalog = [{ id: 'c1', ingredient_name: 'Lait entier', supplier_id: 's1' }];
+    const history = [{ name: 'lait entier', supplier_id: 's1', quantity: '6 L' }, { name: 'Lait d’avoine', supplier_name: 'Biocoop' }];
+    const r = itemSuggestions('lait', { catalog, history, suppliersById: byId });
+    expect(r.map((x) => [x.name, x.supplierLabel])).toEqual([['Lait entier', 'Metro'], ['Lait d’avoine', 'Biocoop']]);
+  });
+  it('suggestions de fournisseurs : enregistrés puis libres', () => {
+    const r = supplierSuggestions('', { suppliers, history: [{ supplier_name: 'Biocoop' }, { supplier_name: 'metro' }] });
+    expect(r.map((x) => [x.name, x.registered])).toEqual([['Metro', true], ['Le Fournil', true], ['Biocoop', false]]);
+  });
+  it('regroupe par fournisseur, « Sans fournisseur » en dernier', () => {
+    const at = '2026-12-06T08:00:00Z';
+    const g = groupBySupplier([
+      { name: 'Citrons', created_at: at }, { name: 'Lait', supplier_id: 's1', created_at: at },
+      { name: 'Œufs', supplier_name: 'Ferme Dubois', created_at: at }, { name: 'Beurre', supplier_id: 's1', created_at: at, checked_at: at },
+    ], byId);
+    expect(g.map((x) => [x.label, x.items.length, x.left])).toEqual([['Ferme Dubois', 1, 1], ['Metro', 2, 1], ['Sans fournisseur', 1, 1]]);
+  });
+});

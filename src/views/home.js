@@ -1,4 +1,4 @@
-import { tasks as tasksApi, recipes as recipesApi, catalog as catalogApi } from '../lib/api.js';
+import { tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
 import { todayParis } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
 import { esc } from '../lib/dom.js';
@@ -21,9 +21,10 @@ export async function renderHome(root) {
       <div class="stack" id="tiles"><p class="muted">Chargement…</p></div>
     </main>`;
 
-  const [month, taskList, recipeList, items] = await Promise.all([
-    loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(),
+  const [month, taskList, recipeList, items, cart] = await Promise.all([
+    loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(),
   ]);
+  const toBuy = cart.filter((i) => !i.checked_at).length;
   const open = taskList.filter((t) => !t.done_at);
   const late = open.filter((t) => t.due_date && t.due_date < today);
   const missingPrices = items.filter((i) => i.price_ht_cents === null).length;
@@ -57,6 +58,12 @@ export async function renderHome(root) {
       ${open.length ? `<div class="list" style="padding:4px 12px;border-radius:var(--r-md)">${open.slice(0, 3).map((t) => `
         <span class="row" style="min-height:40px;gap:8px;font-size:15px"><span style="width:8px;height:8px;border-radius:4px;flex:none;background:${t.due_date && t.due_date < today ? 'var(--alert-ink)' : 'var(--sun-ink)'}"></span>${esc(t.title)}</span>`).join('')}</div>`
         : '<span style="font-size:15px">Rien à faire pour l’instant.</span>'}
+    </a>
+
+    <a href="#/courses" class="tile m-tasks" style="flex-direction:row;align-items:center;gap:12px">
+      <span class="tile-icon">${icon('cart')}</span>
+      <span class="grow label" style="color:inherit">${toBuy ? `${toBuy} article${toBuy > 1 ? 's' : ''} à acheter` : 'Liste de courses vide'}</span>
+      ${icon('next', 20)}
     </a>
 
     <div class="grid-2" style="gap:12px">

@@ -136,6 +136,23 @@ export const suppliers = {
   ensure: async (name) => check(await supabase.rpc('ensure_supplier', { p_name: name })),
 };
 
+// ——— Liste de courses ———
+export const shopping = {
+  /** Articles en cours (pas encore vidés du panier). */
+  open: async () => check(await supabase.from('shopping_items').select('*').is('cleared_at', null).order('created_at')),
+  /** Historique récent, pour l'autocomplétion. */
+  history: async () => check(await supabase.from('shopping_items').select('name, quantity, supplier_id, supplier_name, catalog_item_id, created_at').order('created_at', { ascending: false }).limit(400)),
+  add: async (item) => check(await supabase.from('shopping_items').insert(item).select().single()),
+  update: async (id, item) => check(await supabase.from('shopping_items').update(item).eq('id', id).select().single()),
+  remove: async (id) => check(await supabase.from('shopping_items').delete().eq('id', id)),
+  clearChecked: async () => check(await supabase.from('shopping_items').update({ cleared_at: new Date().toISOString() }).is('cleared_at', null).not('checked_at', 'is', null)),
+  /** Appelle onChange à chaque modification faite depuis un autre appareil. Renvoie la fonction d'arrêt. */
+  subscribe(onChange) {
+    const ch = supabase.channel('shopping').on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, onChange).subscribe();
+    return () => supabase.removeChannel(ch);
+  },
+};
+
 // ——— Recettes ———
 export const recipes = {
   list: async () => check(await supabase.from('recipes').select('id, title, yield_parts, online, version, updated_at').order('title')),
