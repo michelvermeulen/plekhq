@@ -3,6 +3,7 @@ import { todayParis } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, toast } from '../lib/dom.js';
 import { feteDuJour } from '../lib/namedays.js';
+import { momentRank } from '../lib/recurrence.js';
 import { confirmSheet } from '../lib/sheet.js';
 import { euros, longToday, monthName, pct, signedEuros } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
@@ -33,6 +34,10 @@ export async function renderHome(root) {
   const toBuy = cart.filter((i) => !i.checked_at).length;
   const open = taskList.filter((t) => !t.done_at);
   const late = open.filter((t) => t.due_date && t.due_date < today);
+  // Accueil : seulement les tâches prévues aujourd'hui, dans l'ordre de la journée.
+  const todayTasks = open.filter((t) => t.due_date === today)
+    .sort((a, b) => momentRank(a.moment) - momentRank(b.moment) || a.created_at.localeCompare(b.created_at));
+  const MOMENT = { matin: 'Matin', midi: 'Midi', soir: 'Soir' };
   const missingPrices = items.filter((i) => i.price_ht_cents === null).length;
   const draftCount = drafts.all().length;
   const { ind } = month;
@@ -58,12 +63,13 @@ export async function renderHome(root) {
     <a href="#/taches" class="tile m-tasks">
       <div class="row">
         <span class="tile-icon">${icon('tasks')}</span>
-        <span class="grow label" style="color:inherit">${open.length} tâche${open.length > 1 ? 's' : ''} à faire</span>
+        <span class="grow label" style="color:inherit">${todayTasks.length ? `${todayTasks.length} tâche${todayTasks.length > 1 ? 's' : ''} aujourd’hui` : 'Tâches du jour'}</span>
         ${late.length ? `<span class="pill pill-alert">${late.length} en retard</span>` : ''}
       </div>
-      ${open.length ? `<div class="list" style="padding:4px 12px;border-radius:var(--r-md)">${open.slice(0, 3).map((t) => `
-        <span class="row" style="min-height:40px;gap:8px;font-size:15px"><span style="width:8px;height:8px;border-radius:4px;flex:none;background:${t.due_date && t.due_date < today ? 'var(--alert-ink)' : 'var(--sun-ink)'}"></span>${esc(t.title)}</span>`).join('')}</div>`
-        : '<span style="font-size:15px">Rien à faire pour l’instant.</span>'}
+      ${todayTasks.length ? `<div class="list" style="padding:4px 12px;border-radius:var(--r-md)">${todayTasks.slice(0, 6).map((t) => `
+        <span class="row" style="min-height:40px;gap:8px;font-size:15px"><span style="width:8px;height:8px;border-radius:4px;flex:none;background:var(--sun-ink)"></span><span class="grow">${esc(t.title)}</span>${t.moment ? `<span class="caption" style="margin:0">${MOMENT[t.moment]}</span>` : ''}</span>`).join('')}
+        ${todayTasks.length > 6 ? `<span class="caption" style="display:block;margin:0;padding:8px 0">+ ${todayTasks.length - 6} autre${todayTasks.length - 6 > 1 ? 's' : ''}</span>` : ''}</div>`
+        : '<span style="font-size:15px">Rien de prévu aujourd’hui.</span>'}
     </a>
 
     <a href="#/courses" class="tile m-tasks" style="flex-direction:row;align-items:center;gap:12px">

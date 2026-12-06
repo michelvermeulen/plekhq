@@ -25,7 +25,7 @@ async function openDayChecker(from) {
 
 export async function renderTasks(root) {
   let list = [];
-  let filter = 'all';
+  let filter = 'today'; // par défaut : la journée en cours
   let query = '';
 
   root.innerHTML = `
@@ -41,8 +41,8 @@ export async function renderTasks(root) {
       <div class="stack">
         <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Rechercher dans les titres et notes" aria-label="Rechercher une tâche"></label>
         <div class="chips" role="group" aria-label="Filtres">
-          <button type="button" class="chip" data-filter="all" aria-pressed="true">Toutes</button>
-          <button type="button" class="chip" data-filter="today" aria-pressed="false">Aujourd’hui</button>
+          <button type="button" class="chip" data-filter="today" aria-pressed="true">Aujourd’hui</button>
+          <button type="button" class="chip" data-filter="all" aria-pressed="false">Toutes</button>
           <button type="button" class="chip" data-filter="recurring" aria-pressed="false">Récurrentes</button>
           <button type="button" class="chip" data-filter="done" aria-pressed="false">Terminées</button>
         </div>
@@ -57,7 +57,8 @@ export async function renderTasks(root) {
     const q = query.trim().toLowerCase();
     const matches = (t) => !q || t.title.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q);
     let shown = list.filter(matches);
-    if (filter === 'today') shown = shown.filter((t) => t.due_date === today);
+    // Aujourd'hui : les tâches du jour, plus celles en retard (encore à faire), comme dans la plupart des apps de tâches.
+    if (filter === 'today') shown = shown.filter((t) => t.due_date === today || (!t.done_at && t.due_date && t.due_date < today));
     if (filter === 'recurring') shown = shown.filter((t) => t.recurrence);
     if (filter === 'done') shown = shown.filter((t) => t.done_at);
     const open = shown.filter((t) => !t.done_at).sort(sortOpen);
@@ -65,7 +66,7 @@ export async function renderTasks(root) {
     const doneTotal = list.filter((t) => t.done_at).length;
     root.querySelector('#count').textContent = `${doneTotal} terminée${doneTotal > 1 ? 's' : ''} sur ${list.length}`;
     root.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
-    const todayCount = list.filter((t) => t.due_date === today && !t.done_at).length;
+    const todayCount = list.filter((t) => !t.done_at && t.due_date && t.due_date <= today).length;
     root.querySelector('[data-filter=today]').textContent = `Aujourd’hui${todayCount ? ` · ${todayCount}` : ''}`;
 
     const row = (t) => {
