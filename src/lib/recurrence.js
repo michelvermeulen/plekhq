@@ -9,7 +9,7 @@ export const RECURRENCES = [
   ['monthly', 'Tous les mois'],
   ['yearly', 'Tous les ans'],
 ];
-export const MOMENTS = [['', 'Dans la journée'], ['matin', 'Matin'], ['midi', 'Midi'], ['soir', 'Soir']];
+export const MOMENTS = [['', 'Indifférent'], ['matin', 'Matin'], ['midi', 'Midi'], ['soir', 'Soir']];
 const MOMENT_ORDER = { matin: 0, midi: 1, soir: 2 };
 export const momentRank = (m) => MOMENT_ORDER[m] ?? 3;
 

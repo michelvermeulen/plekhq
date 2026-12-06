@@ -163,7 +163,7 @@ export function openReferenceSheet({ item, types, suppliers = [], onSaved }) {
             <button type="button" class="chip" style="min-height:36px" data-status="${i}:traces" aria-pressed="${a.status === 'traces'}">Traces</button>
             <button type="button" class="icon-btn on-cream danger" data-rm="${i}" aria-label="Retirer ${esc(t?.label ?? a.allergen)}">${icon('close', 18)}</button>
           </span></div>
-        ${['gluten', 'fruits_a_coque'].includes(a.allergen) ? `<input class="input" style="min-height:44px" data-detail="${i}" placeholder="${a.allergen === 'gluten' ? 'Céréale (ex. blé)' : 'Fruit (ex. noisette)'}" value="${esc(a.detail)}" aria-label="Précision">` : ''}
+        ${['gluten', 'fruits_a_coque'].includes(a.allergen) ? `<input class="input" data-detail="${i}" placeholder="${a.allergen === 'gluten' ? 'Céréale (ex. blé)' : 'Fruit (ex. noisette)'}" value="${esc(a.detail)}" aria-label="Précision">` : ''}
       </div>`;
     }).join('') : '<p class="caption" style="margin:0">Aucun allergène déclaré.</p>';
   };
@@ -283,7 +283,7 @@ function openImport(existing, suppliers, onDone) {
   const s = openSheet({
     title: 'Importer un fichier CSV',
     body: `<p style="margin:0">Colonnes attendues : ingrédient, fournisseur, quantité, unité, prix HT. Les références déjà présentes sont gardées telles quelles, y compris les prix que vous avez modifiés.</p>
-      <label class="field">Fichier<input class="input" type="file" accept=".csv,text/csv" id="csv" style="padding-top:12px"></label><div id="imp-msg"></div>`,
+      <label class="field">Fichier<input class="input" type="file" accept=".csv,text/csv" id="csv"></label><div id="imp-msg"></div>`,
     foot: '<button type="button" class="btn btn-primary" data-run disabled>Importer</button>',
   });
   let rows = [];

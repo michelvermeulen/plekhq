@@ -6,7 +6,7 @@ import { confirmSheet, openSheet } from '../lib/sheet.js';
 import { normalizeName, supplierKey } from '../lib/text.js';
 
 export const tasksSwitch = (active) => `
-  <nav class="seg" aria-label="Listes">
+  <nav class="list-switch" aria-label="Listes">
     <a href="#/taches" ${active === 'tasks' ? 'aria-current="page"' : ''}>${icon('tasks', 18)}Tâches</a>
     <a href="#/courses" ${active === 'shopping' ? 'aria-current="page"' : ''}>${icon('cart', 18)}Courses</a>
   </nav>`;
