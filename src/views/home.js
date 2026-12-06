@@ -1,7 +1,9 @@
-import { tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
+import { board as boardApi, message, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
 import { todayParis } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
-import { esc } from '../lib/dom.js';
+import { esc, toast } from '../lib/dom.js';
+import { feteDuJour } from '../lib/namedays.js';
+import { confirmSheet } from '../lib/sheet.js';
 import { euros, longToday, monthName, pct, signedEuros } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { loadMonth } from '../lib/month.js';
@@ -9,6 +11,7 @@ import { loadMonth } from '../lib/month.js';
 export async function renderHome(root) {
   const today = todayParis();
   const [y, m] = today.split('-').map(Number);
+  const fete = feteDuJour(today);
   root.innerHTML = `
     <main class="screen">
       <header class="screen-head">
@@ -18,8 +21,11 @@ export async function renderHome(root) {
         </div>
         <a href="#/reglages" class="icon-btn" aria-label="Réglages">${icon('settings', 22)}</a>
       </header>
+      ${feteHtml(fete)}
       <div class="stack" id="tiles"><p class="muted">Chargement…</p></div>
+      <section class="board" id="board" aria-labelledby="board-title"></section>
     </main>`;
+  loadBoard(root.querySelector('#board'), fete);
 
   const [month, taskList, recipeList, items, cart] = await Promise.all([
     loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(),
@@ -78,4 +84,56 @@ export async function renderHome(root) {
         <span class="label" style="color:inherit">Prix${missingPrices ? ` · ${missingPrices} à renseigner` : ''}</span></span>
       </a>
     </div>`;
+}
+
+// ——— Fête du jour ———
+function feteHtml({ names, feasts }) {
+  if (!names.length && !feasts.length) return '';
+  return `<div class="fete">
+    <span class="fete-icon" aria-hidden="true">${icon('calendar', 20)}</span>
+    <span class="stack-8 grow" style="gap:2px">
+      ${names.length ? `<span class="strong">Bonne fête aux ${esc(names.join(' et aux '))}</span>` : ''}
+      ${feasts.length ? `<span class="${names.length ? 'caption' : 'strong'}" style="margin:0">${esc(feasts.join(' · '))}</span>` : ''}
+    </span>
+  </div>`;
+}
+
+// ——— Panneau de comptoir : trois idées par jour ———
+const KIND_LABELS = { phrase: 'Phrase du jour', savais: 'Le saviez-vous ?', fun: 'Pour sourire' };
+
+async function loadBoard(el, fete, regenerate = false) {
+  const headHtml = (busy) => `
+    <div class="row-between" style="gap:8px">
+      <h2 id="board-title" class="board-title">Panneau du jour</h2>
+      <button type="button" class="board-btn" data-board-new ${busy ? 'disabled' : ''}>${icon('ai', 16)}Autres</button>
+    </div>`;
+  el.innerHTML = `${headHtml(true)}<p class="board-note" style="margin:0">${regenerate ? 'Nouvelles idées en cours…' : 'Préparation des idées du jour…'}</p>`;
+  let data;
+  try {
+    data = await boardApi.today({ names: fete.names, feasts: fete.feasts }, regenerate);
+  } catch (err) {
+    el.innerHTML = `${headHtml(false)}<p class="board-note" style="margin:0">${esc(message(err))}</p>`;
+    bind(el, fete);
+    return;
+  }
+  el.innerHTML = `${headHtml(false)}
+    <ul class="board-list">${data.ideas.map((i, n) => `
+      <li>
+        <span class="board-kind">${esc(KIND_LABELS[i.kind] ?? '')}</span>
+        <span class="board-text">${esc(i.text)}</span>
+        <button type="button" class="board-copy" data-board-copy="${n}" aria-label="Copier : ${esc(KIND_LABELS[i.kind] ?? '')}">${icon('copy', 16)}</button>
+      </li>`).join('')}
+    </ul>
+    <p class="board-note" style="margin:0">Une nouvelle série chaque matin, la même pour toute l’équipe. Vérifiez le « Le saviez-vous ? » avant de l’écrire.</p>`;
+  bind(el, fete, data.ideas);
+}
+
+function bind(el, fete, ideas = []) {
+  el.querySelector('[data-board-new]')?.addEventListener('click', async () => {
+    if (!(await confirmSheet({ title: 'Remplacer les idées du jour ?', message: 'Une nouvelle série remplace celle-ci pour toute l’équipe.', confirmLabel: 'Nouvelles idées' }))) return;
+    loadBoard(el, fete, true);
+  });
+  el.querySelectorAll('[data-board-copy]').forEach((b) => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(ideas[Number(b.dataset.boardCopy)].text); toast('Copié'); } catch { toast('Copie impossible sur cet appareil'); }
+  }));
 }

@@ -224,3 +224,16 @@ describe('import de facture', () => {
     expect([p.action, p.checked, p.warnings]).toEqual(['create', false, ['Conditionnement à préciser']]);
   });
 });
+
+import { CALENDAR, feteDuJour } from '../src/lib/namedays.js';
+describe('fêtes du jour', () => {
+  it('un jour par date, 29 février compris', () => {
+    expect(CALENDAR.map((m) => m.length)).toEqual([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
+  });
+  it('prénoms et fêtes, sans doublon avec les fériés', () => {
+    expect(feteDuJour('2026-12-06')).toEqual({ names: ['Nicolas'], feasts: [] });
+    expect(feteDuJour('2026-12-25')).toEqual({ names: ['Emmanuel'], feasts: ['Noël'] });
+    expect(feteDuJour('2026-01-01')).toEqual({ names: [], feasts: ["Jour de l'An"] });
+    expect(feteDuJour('2027-05-17').feasts).toEqual(['Lundi de Pentecôte']);
+  });
+});

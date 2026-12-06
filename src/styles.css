@@ -197,3 +197,20 @@ h1, h2, h3 { margin: 0; }
 .list-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--paper); border: 1.5px solid var(--line); border-radius: 999px; }
 .list-switch a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: 999px; text-decoration: none; color: var(--ink-soft); font-weight: 600; font-size: 15px; }
 .list-switch a[aria-current="page"] { background: var(--sun); color: var(--sun-ink); font-weight: 700; }
+
+/* Fête du jour */
+.fete { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--paper); border-radius: var(--r-lg); font-size: 15px; line-height: 20px; }
+.fete-icon { width: 40px; height: 40px; border-radius: 999px; background: var(--sun); color: var(--sun-ink); display: flex; align-items: center; justify-content: center; flex: none; }
+
+/* Panneau de comptoir (façon ardoise) */
+.board { background: #22302A; color: #FFF4E4; border-radius: var(--r-lg); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.board-title { margin: 0; font: 800 20px/24px var(--display); white-space: nowrap; }
+.board-btn { min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 244, 228, .45); background: transparent; color: #FFF4E4; font: 700 14px var(--sans); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; flex: none; }
+.board-btn[disabled] { opacity: .5; cursor: default; }
+.board-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.board-list li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 14px 0; border-top: 1.5px dashed rgba(255, 244, 228, .25); }
+.board-list li:first-child { border-top: 0; padding-top: 0; }
+.board-kind { grid-column: 1; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--sun); }
+.board-text { grid-column: 1; font: 700 18px/25px var(--display); }
+.board-copy { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 44px; height: 44px; border-radius: 999px; border: 0; background: rgba(255, 244, 228, .12); color: #FFF4E4; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.board-note { font-size: 13px; line-height: 18px; color: rgba(255, 244, 228, .75); }

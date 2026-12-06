@@ -40,6 +40,7 @@ export const MESSAGES = {
   file_too_large: 'Fichier trop lourd (8 Mo maximum).',
   unreadable_file: 'OpenAI n’a pas pu lire ce fichier. Essayez un PDF ou une photo plus nette.',
   not_an_invoice: 'Ce document ne ressemble pas à une facture.',
+  invalid_ideas: 'L’IA n’a pas donné d’idées exploitables. Réessayez.',
 };
 export function message(err) {
   return MESSAGES[err?.code] ?? MESSAGES.db_error;
@@ -138,6 +139,12 @@ export const suppliers = {
   list: async () => check(await supabase.from('suppliers').select('id, name, name_key').order('name')),
   /** Renvoie le fournisseur existant si le nom normalisé correspond, sinon le crée. */
   ensure: async (name) => check(await supabase.rpc('ensure_supplier', { p_name: name })),
+};
+
+// ——— Panneau de comptoir ———
+export const board = {
+  /** Idées du jour (générées une fois par jour pour toute l'équipe ; regenerate = nouvelle série). */
+  today: (context, regenerate = false) => callFunction('counter-board', { ...context, regenerate }),
 };
 
 // ——— Liste de courses ———
