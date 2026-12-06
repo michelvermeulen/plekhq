@@ -3,6 +3,7 @@ import { esc, notice, on, toast } from '../lib/dom.js';
 import { parseNumber, parsePrice, priceEuros, priceToInput } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { confirmSheet, openSheet } from '../lib/sheet.js';
+import { openInvoiceImport } from './invoice-import.js';
 import { normalizeName, supplierKey } from '../lib/text.js';
 import { convert, PACK_UNITS, unitLabel } from '../lib/units.js';
 
@@ -28,6 +29,7 @@ export async function renderCatalog(root) {
         <button type="button" class="icon-btn btn-primary" style="border-radius:var(--r-md);background:var(--forest);color:#fff;box-shadow:0 3px 0 var(--forest-deep)" data-action="new" aria-label="Ajouter une référence">${icon('plus', 22, 2.4)}</button>
       </header>
       <div class="stack">
+        <button type="button" class="btn btn-dashed" data-action="invoice">${icon('upload', 20)}Importer une facture (PDF ou photo)</button>
         <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Nom, fournisseur ou référence" aria-label="Rechercher dans le catalogue"></label>
         <div class="chips">
           <button type="button" class="chip" data-filter="all" aria-pressed="true">Toutes</button>
@@ -110,6 +112,7 @@ export async function renderCatalog(root) {
     }),
     on(root, 'input', '#q', (e, input) => { query = input.value; draw(); }),
     on(root, 'click', '[data-action=import]', () => openImport(items, suppliers, load)),
+    on(root, 'click', '[data-action=invoice]', () => openInvoiceImport(items, suppliers, load)),
   ];
   await load();
   return () => offs.forEach((f) => f());

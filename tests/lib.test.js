@@ -190,3 +190,37 @@ describe('liste de courses', () => {
     expect(g.map((x) => [x.label, x.items.length, x.left])).toEqual([['Ferme Dubois', 1, 1], ['Metro', 2, 1], ['Sans fournisseur', 1, 1]]);
   });
 });
+
+import { basePriceCents, buildProposals, resolveInvoiceSupplier } from '../src/lib/invoice.js';
+describe('import de facture', () => {
+  const suppliers = [{ id: 's1', name: 'Metro', name_key: 'metro' }];
+  const catalog = [
+    { id: 'c1', ingredient_name: 'Beurre doux', supplier_id: 's1', supplier: 'Metro', pack_qty: 1, pack_unit: 'kg', price_ht_cents: 900 },
+    { id: 'c2', ingredient_name: 'Lait entier', supplier_id: 's2', supplier: 'Ferme', pack_qty: 1, pack_unit: 'l', price_ht_cents: 110 },
+  ];
+  const line = (o) => ({ label: 'x', clean_name: 'x', brand: null, is_ingredient: true, catalog_item_id: null, sold_qty: 1, pack_qty: 1, pack_unit: 'kg', unit_price_ht: 1, line_total_ht: 1, ...o });
+  it('prix par unité de base', () => {
+    expect(basePriceCents(1800, 2, 'kg')).toBe(900);
+    expect(basePriceCents(660, 6, 'l')).toBe(110);
+    expect(basePriceCents(500, 500, 'g')).toBe(1000);
+  });
+  it('fournisseur reconnu même écrit autrement', () => {
+    expect(resolveInvoiceSupplier('METRO France', suppliers)).toEqual({ id: 's1', name: 'Metro', isNew: false });
+    expect(resolveInvoiceSupplier('Biocoop', suppliers).isNew).toBe(true);
+  });
+  it('met à jour chez le même fournisseur, crée sinon, compare au kilo', () => {
+    const inv = { lines: [
+      line({ clean_name: 'Beurre doux', catalog_item_id: 'c1', pack_qty: 2, unit_price_ht: 19.8, line_total_ht: 19.8 }),
+      line({ clean_name: 'Lait entier', catalog_item_id: 'c2', pack_qty: 6, pack_unit: 'l', unit_price_ht: 7.2, line_total_ht: 7.2 }),
+      line({ clean_name: 'Transport', is_ingredient: false, unit_price_ht: 15, line_total_ht: 15 }),
+    ] };
+    const [b, lait, port] = buildProposals(inv, catalog, { id: 's1', name: 'Metro' });
+    expect([b.action, Math.round(b.change)]).toEqual(['update', 10]);
+    expect([lait.action, lait.otherSupplier?.id]).toEqual(['create', 'c2']);
+    expect(port.action).toBe('ignore');
+  });
+  it('ligne douteuse proposée mais pas cochée', () => {
+    const [p] = buildProposals({ lines: [line({ clean_name: 'Sucre', pack_qty: null, pack_unit: null, unit_price_ht: 30, line_total_ht: 30 })] }, catalog, { id: 's1', name: 'Metro' });
+    expect([p.action, p.checked, p.warnings]).toEqual(['create', false, ['Conditionnement à préciser']]);
+  });
+});

@@ -36,6 +36,10 @@ export const MESSAGES = {
   openai_error: 'OpenAI a renvoyé une erreur.',
   conflict: 'La fiche a été modifiée ailleurs entre-temps.',
   network: 'Pas de réponse du serveur. Réessayez.',
+  unsupported_file: 'Format non pris en charge : PDF, JPEG, PNG ou WebP.',
+  file_too_large: 'Fichier trop lourd (8 Mo maximum).',
+  unreadable_file: 'OpenAI n’a pas pu lire ce fichier. Essayez un PDF ou une photo plus nette.',
+  not_an_invoice: 'Ce document ne ressemble pas à une facture.',
 };
 export function message(err) {
   return MESSAGES[err?.code] ?? MESSAGES.db_error;

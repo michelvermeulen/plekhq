@@ -15,6 +15,11 @@ import { renderCatalog } from './views/catalog.js';
 import { renderSettings } from './views/settings.js';
 
 const app = document.getElementById('app');
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+// Toucher l'onglet déjà ouvert remonte en haut de la page.
+app.addEventListener('click', (e) => {
+  if (e.target.closest('.tabbar a[aria-current="page"]')) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
 
 const ROUTES = [
   { re: /^\/?$/, tab: 'home', view: renderHome },
@@ -36,7 +41,6 @@ const TABS = [
   ['prices', '#/prix', 'Prix', 'prices'],
 ];
 
-const scrollMemory = new Map();
 let cleanup = null;
 let currentPath = null;
 let member = null;
@@ -48,7 +52,8 @@ function tabbar(active) {
 
 async function route() {
   const path = location.hash.replace(/^#/, '') || '/';
-  if (currentPath !== null) scrollMemory.set(currentPath, window.scrollY);
+  const samePage = path === currentPath; // simple rafraîchissement (changement de jour…) : on garde la position
+  const keepY = window.scrollY;
   closeAllSheets();
   cleanup?.();
   cleanup = null;
@@ -71,7 +76,9 @@ async function route() {
     console.error(err);
     view.innerHTML = `<main class="screen"><p class="notice notice-alert">${icon('alert', 18)}<span>Impossible d’afficher cette page. ${esc(navigator.onLine ? 'Rechargez pour réessayer.' : 'Vous êtes hors ligne.')}</span></p></main>`;
   }
-  requestAnimationFrame(() => window.scrollTo(0, scrollMemory.get(path) ?? 0));
+  // Nouvelle page ou nouvel onglet : on repart toujours du haut.
+  window.scrollTo(0, samePage ? keepY : 0);
+  if (!samePage) requestAnimationFrame(() => window.scrollTo(0, 0));
 }
 
 function offlineBanner() {
