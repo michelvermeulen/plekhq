@@ -1,11 +1,13 @@
-// Import d'une facture fournisseur : l'IA lit le document, l'équipe valide ligne par ligne.
+// Import d'une facture fournisseur : l'IA lit le document et préremplit des fiches que l'équipe corrige avant d'enregistrer.
 import { callFunction, catalog as api, message, suppliers as suppliersApi } from '../lib/api.js';
+import { combo } from '../lib/combo.js';
 import { esc, notice, toast } from '../lib/dom.js';
-import { pct, priceEuros } from '../lib/format.js';
+import { parseNumber, parsePrice, pct, priceEuros, priceToInput } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
-import { baseLabel, buildProposals, resolveInvoiceSupplier, toCatalogFields } from '../lib/invoice.js';
+import { basePriceCents, baseLabel, buildProposals, resolveInvoiceSupplier } from '../lib/invoice.js';
+import { supplierSuggestions } from '../lib/shopping.js';
 import { openSheet } from '../lib/sheet.js';
-import { unitLabel } from '../lib/units.js';
+import { PACK_UNITS, unitLabel } from '../lib/units.js';
 import { packLabel } from './catalog.js';
 
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
@@ -19,109 +21,177 @@ function toBase64(file) {
     r.readAsDataURL(file);
   });
 }
+const qtyInput = (q) => (q ? String(q).replace('.', ',') : '');
+const frDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : null);
 
-const pack = (q, u) => (q && u ? `${String(q).replace('.', ',')} ${unitLabel(u, Number(q))}` : 'conditionnement ?');
-const frDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'date illisible');
+/** Valeurs saisies d'une fiche → nombres (null si vide, NaN si invalide). */
+function readForm(f) {
+  return { name: f.name.trim(), pack_qty: parseNumber(f.pack_qty), pack_unit: f.pack_unit || null, price: f.price.trim() === '' ? null : parsePrice(f.price), notes: f.notes.trim() };
+}
+function problems(c) {
+  const v = readForm(c.form);
+  const out = [];
+  if (c.kind === 'create' && !v.name) out.push('name');
+  if (!(v.pack_qty > 0)) out.push('pack_qty');
+  if (!v.pack_unit) out.push('pack_unit');
+  if (v.price === null || Number.isNaN(v.price)) out.push('price');
+  return out;
+}
 
 export function openInvoiceImport(items, suppliers, onDone) {
   let invoice = null;
   let supplier = null;
-  let proposals = [];
+  let cards = [];
 
   const s = openSheet({
     title: 'Importer une facture',
     labelledIcon: `<span class="badge-icon m-prices" style="width:40px;height:40px">${icon('upload', 20)}</span>`,
     body: `
-      <p class="muted" style="margin:0;font-size:14px">PDF ou photo d’une facture. L’IA lit les lignes et propose les mises à jour : rien n’est enregistré avant votre validation.</p>
+      <p class="muted" style="margin:0;font-size:14px">PDF ou photo d’une facture. L’IA préremplit les fiches : vous les corrigez si besoin, rien n’est enregistré avant de valider.</p>
       <label class="field">Facture<input class="input" type="file" accept="${ACCEPT}" id="inv-file"></label>
       <div id="inv-msg"></div>
-      <div id="inv-review" class="stack"></div>`,
-    foot: '<button type="button" class="btn" data-close>Annuler</button><button type="button" class="btn btn-primary" data-apply disabled>Appliquer</button>',
+      <div id="inv-head" class="stack"></div>
+      <div id="inv-review" class="stack" style="gap:24px"></div>`,
+    foot: '<button type="button" class="btn" data-close>Annuler</button><button type="button" class="btn btn-primary" data-apply disabled>Enregistrer</button>',
   });
   const msg = s.el.querySelector('#inv-msg');
+  const head = s.el.querySelector('#inv-head');
   const review = s.el.querySelector('#inv-review');
   const applyBtn = s.el.querySelector('[data-apply]');
 
-  const recompute = () => {
-    proposals = buildProposals(invoice, items, supplier).map((p) => ({ ...p, name: p.line.clean_name }));
+  // ——— Fournisseur, avec autocomplétion ———
+  const drawHead = () => {
+    const date = frDate(invoice.invoice_date);
+    head.innerHTML = `
+      <div class="stack-8">
+        <label class="field" for="inv-supplier">Fournisseur</label>
+        <input class="input" id="inv-supplier" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" value="${esc(supplier.name)}" placeholder="Nom du fournisseur">
+        <div id="inv-sup-list"></div>
+        <span class="caption" id="inv-sup-hint" style="margin:0"></span>
+      </div>`;
+    const input = head.querySelector('#inv-supplier');
+    const hint = () => {
+      head.querySelector('#inv-sup-hint').textContent = `${supplier.isNew ? 'Nouveau fournisseur : il sera ajouté à la liste.' : supplier.id ? 'Fournisseur enregistré.' : 'Indiquez le fournisseur.'}${date ? ` Facture ${invoice.invoice_number ? `n° ${invoice.invoice_number} ` : ''}du ${date}.` : ''}`;
+    };
+    const choose = (name) => {
+      const next = resolveInvoiceSupplier(name, suppliers);
+      const changed = next.id !== supplier.id || next.name !== supplier.name;
+      supplier = next;
+      input.value = supplier.name || name;
+      hint();
+      if (changed) build(); // les correspondances dépendent du fournisseur
+    };
+    combo(input, head.querySelector('#inv-sup-list'),
+      (typed) => supplierSuggestions(typed, { suppliers, history: [] }).map((x) => ({ ...x, html: `<span>${esc(x.name)}</span>` })),
+      (x) => choose(x.name));
+    input.addEventListener('change', () => choose(input.value));
+    hint();
+  };
+
+  // ——— Fiches préremplies ———
+  const build = () => {
+    cards = buildProposals(invoice, items, supplier).map((p) => {
+      const l = p.line;
+      const kind = p.target ? 'update' : 'create';
+      const reason = !l.is_ingredient ? 'hors ingrédients' : p.unchanged ? 'prix inchangé' : p.newPriceCents === null ? 'prix illisible' : '';
+      return {
+        ...p, kind, reason, kept: p.action !== 'ignore',
+        form: {
+          name: kind === 'update' ? p.target.ingredient_name : l.clean_name,
+          pack_qty: qtyInput(l.pack_qty ?? (p.target?.pack_qty ?? null)),
+          pack_unit: l.pack_unit ?? p.target?.pack_unit ?? '',
+          price: priceToInput(p.newPriceCents),
+          notes: [l.brand, invoice.invoice_date ? `Facture du ${frDate(invoice.invoice_date)}` : ''].filter(Boolean).join(' · '),
+        },
+      };
+    });
     draw();
   };
 
-  const row = (p) => {
-    const l = p.line;
-    const warn = p.warnings.map((w) => `<span class="pill pill-warn">${esc(w)}</span>`).join('');
-    if (p.action === 'update') {
-      const t = p.target;
-      const up = p.change !== null && p.change > 0;
-      const variation = p.change === null ? '' : `<span class="pill ${Math.abs(p.change) < 0.5 ? '' : up ? 'pill-alert' : 'pill-ok'}">${p.change > 0 ? '+' : ''}${esc(pct(p.change))}</span>`;
-      const prices = p.oldBase !== null && p.newBase !== null
-        ? `${esc(priceEuros(p.oldBase))} → <strong>${esc(priceEuros(p.newBase))}</strong> ${esc(baseLabel(l.pack_unit))}`
-        : `${esc(priceEuros(t.price_ht_cents))} → <strong>${esc(priceEuros(p.newPriceCents))}</strong>`;
-      const packChange = (Number(t.pack_qty) !== l.pack_qty || t.pack_unit !== l.pack_unit) && l.pack_qty
-        ? `<span class="caption" style="margin:0">Conditionnement : ${esc(packLabel(t))} → ${esc(pack(l.pack_qty, l.pack_unit))}</span>` : '';
-      return `<label class="check" style="align-items:flex-start;padding:12px 0;border-top:1px solid var(--divider)">
-        <input type="checkbox" data-pick="${p.index}" ${p.checked ? 'checked' : ''}>
-        <span class="stack-8 grow" style="gap:4px;min-width:0">
-          <span class="row-between" style="gap:8px;align-items:flex-start"><span>${esc(t.ingredient_name)}</span>${variation}</span>
-          <span style="font-weight:400;font-size:14px">${prices}</span>
-          ${packChange}
-          <span class="caption" style="margin:0">Sur la facture : ${esc(l.label)}</span>
-          ${warn ? `<span class="chips" style="gap:6px">${warn}</span>` : ''}
-        </span></label>`;
-    }
-    return `<div class="check" style="align-items:flex-start;padding:12px 0;border-top:1px solid var(--divider)">
-        <input type="checkbox" data-pick="${p.index}" ${p.checked ? 'checked' : ''} aria-label="Ajouter ${esc(p.name)}">
-        <span class="stack-8 grow" style="gap:6px;min-width:0">
-          <input class="input" data-name="${p.index}" value="${esc(p.name)}" aria-label="Nom de la nouvelle référence">
-          <span style="font-weight:400;font-size:14px"><strong>${esc(priceEuros(p.newPriceCents))}</strong> HT · ${esc(pack(l.pack_qty, l.pack_unit))}${p.newBase !== null ? ` · ${esc(priceEuros(p.newBase))} ${esc(baseLabel(l.pack_unit))}` : ''}</span>
-          <span class="caption" style="margin:0">Sur la facture : ${esc(l.label)}${l.brand ? ` · marque ${esc(l.brand)}` : ''}</span>
-          ${p.otherSupplier ? `<span class="caption" style="margin:0">Existe aussi chez ${esc(p.otherSupplier.supplier ?? 'un autre fournisseur')} : une référence distincte sera créée pour ${esc(supplier.name || 'ce fournisseur')}.</span>` : ''}
-          ${warn ? `<span class="chips" style="gap:6px">${warn}</span>` : ''}
-        </span></div>`;
+  const compareHtml = (c) => {
+    const v = readForm(c.form);
+    const nb = basePriceCents(Number.isNaN(v.price) ? null : v.price, v.pack_qty, v.pack_unit);
+    if (c.kind === 'create') return nb === null ? '' : `≈ <strong>${esc(priceEuros(nb))}</strong> HT ${esc(baseLabel(v.pack_unit))}`;
+    const t = c.target;
+    const ob = basePriceCents(t.price_ht_cents, Number(t.pack_qty), t.pack_unit);
+    const now = `Actuellement : ${esc(packLabel(t))} à ${esc(priceEuros(t.price_ht_cents))}${ob !== null ? ` (${esc(priceEuros(ob))} ${esc(baseLabel(t.pack_unit))})` : ''}`;
+    if (nb === null || ob === null || baseLabel(v.pack_unit) !== baseLabel(t.pack_unit)) return now;
+    const ch = ob > 0 ? ((nb - ob) / ob) * 100 : null;
+    const cls = ch === null || Math.abs(ch) < 0.5 ? '' : ch > 0 ? 'pill-alert' : 'pill-ok';
+    return `${now}<br>Facture : <strong>${esc(priceEuros(nb))}</strong> ${esc(baseLabel(v.pack_unit))} ${ch === null ? '' : `<span class="pill ${cls}">${ch > 0 ? '+' : ''}${esc(pct(ch))}</span>`}`;
+  };
+
+  const card = (c, i) => {
+    const l = c.line;
+    const bad = c.showErrors ? problems(c) : [];
+    const w = (k) => (bad.includes(k) ? 'warn' : '');
+    const warn = c.warnings.map((x) => `<span class="pill pill-warn">${esc(x)}</span>`).join('');
+    return `
+      <article class="stack" data-card="${i}" style="background:var(--cream);border-radius:var(--r-md);padding:16px;gap:12px">
+        <div class="row-between" style="align-items:flex-start;gap:8px">
+          <div class="stack-8" style="gap:2px;min-width:0">
+            <strong style="font-size:16px">${c.kind === 'update' ? esc(c.target.ingredient_name) : 'Nouvelle référence'}</strong>
+            <span class="caption" style="margin:0">Sur la facture : ${esc(l.label)}${l.sold_qty ? ` · ${esc(qtyInput(l.sold_qty))} facturé${l.sold_qty > 1 ? 's' : ''}` : ''}</span>
+          </div>
+          <button type="button" class="icon-btn danger" style="background:var(--paper)" data-drop="${i}" aria-label="Ne pas reprendre « ${esc(l.label)} »">${icon('trash', 18)}</button>
+        </div>
+        ${warn ? `<div class="chips" style="gap:6px">${warn}</div>` : ''}
+        ${c.kind === 'create' ? `<label class="field">Ingrédient<input class="input ${w('name')}" data-f="name" value="${esc(c.form.name)}"></label>` : ''}
+        <div class="grid-2">
+          <label class="field">Conditionnement<input class="input ${w('pack_qty')}" data-f="pack_qty" inputmode="decimal" value="${esc(c.form.pack_qty)}" placeholder="Ex. 6"></label>
+          <label class="field">Unité<select class="select ${w('pack_unit')}" data-f="pack_unit"><option value="">—</option>${PACK_UNITS.map((u) => `<option value="${u}" ${c.form.pack_unit === u ? 'selected' : ''}>${esc(unitLabel(u))}</option>`).join('')}</select></label>
+        </div>
+        <label class="field">Prix HT (€)<input class="input ${w('price')}" data-f="price" inputmode="decimal" value="${esc(c.form.price)}" placeholder="À renseigner"></label>
+        ${c.kind === 'create' ? `<label class="field">Notes d’achat<input class="input" data-f="notes" value="${esc(c.form.notes)}" placeholder="Marque, référence fournisseur…"></label>` : ''}
+        ${c.otherSupplier && c.kind === 'create' ? `<p class="caption" style="margin:0">Existe aussi chez ${esc(c.otherSupplier.supplier ?? 'un autre fournisseur')} : cette fiche crée la référence chez ${esc(supplier.name || 'ce fournisseur')}.</p>` : ''}
+        <p class="caption" data-cmp style="margin:0;line-height:20px">${compareHtml(c)}</p>
+      </article>`;
   };
 
   const draw = () => {
-    const updates = proposals.filter((p) => p.action === 'update');
-    const creates = proposals.filter((p) => p.action === 'create');
-    const ignored = proposals.filter((p) => p.action === 'ignore');
-    const reason = (p) => (!p.line.is_ingredient ? 'hors ingrédients' : p.unchanged ? 'prix inchangé' : 'prix illisible');
+    const kept = cards.map((c, i) => [c, i]).filter(([c]) => c.kept);
+    const updates = kept.filter(([c]) => c.kind === 'update');
+    const creates = kept.filter(([c]) => c.kind === 'create');
+    const dropped = cards.map((c, i) => [c, i]).filter(([c]) => !c.kept && !c.saved);
     review.innerHTML = `
-      <div class="stat">
-        <label class="field" style="color:var(--ink)">Fournisseur
-          <input class="input" id="inv-supplier" value="${esc(supplier.name)}" placeholder="Nom du fournisseur"></label>
-        <span class="caption" style="margin:0">${supplier.isNew ? 'Nouveau fournisseur : il sera ajouté à la liste.' : supplier.id ? 'Fournisseur déjà enregistré.' : 'Indiquez le fournisseur pour rapprocher les lignes.'} Facture ${esc(invoice.invoice_number ? `n° ${invoice.invoice_number} ` : '')}du ${esc(frDate(invoice.invoice_date))}.</span>
-      </div>
-      ${updates.length ? `<section class="stack-8"><h3 class="label">Prix à mettre à jour · ${updates.length}</h3><div>${updates.map(row).join('')}</div></section>` : ''}
-      ${creates.length ? `<section class="stack-8"><h3 class="label">Nouvelles références · ${creates.length}</h3><div>${creates.map(row).join('')}</div>
-        <p class="caption" style="margin:0">Leurs allergènes seront à renseigner : elles apparaîtront dans « Allergènes à vérifier ».</p></section>` : ''}
-      ${!updates.length && !creates.length ? notice('ok', 'Rien à mettre à jour : les prix de cette facture sont déjà à jour.') : ''}
-      ${ignored.length ? `<details><summary class="label" style="min-height:44px;display:flex;align-items:center;cursor:pointer">Lignes non reprises · ${ignored.length}</summary>
-        <ul class="caption" style="margin:0;padding-left:18px">${ignored.map((p) => `<li>${esc(p.line.label)} — ${reason(p)}</li>`).join('')}</ul></details>` : ''}`;
-    review.querySelector('#inv-supplier').addEventListener('change', (e) => {
-      supplier = resolveInvoiceSupplier(e.target.value, suppliers);
-      recompute();
-    });
+      ${updates.length ? `<section class="stack"><h3 class="label">À mettre à jour · ${updates.length}</h3>${updates.map(([c, i]) => card(c, i)).join('')}</section>` : ''}
+      ${creates.length ? `<section class="stack"><h3 class="label">Nouvelles références · ${creates.length}</h3>${creates.map(([c, i]) => card(c, i)).join('')}
+        <p class="caption" style="margin:0">Leurs allergènes seront à renseigner ensuite : elles apparaîtront dans « Allergènes à vérifier ».</p></section>` : ''}
+      ${!kept.length ? notice('ok', 'Rien à enregistrer pour cette facture.') : ''}
+      ${dropped.length ? `<details ${kept.length ? '' : 'open'}><summary class="label" style="min-height:44px;display:flex;align-items:center;cursor:pointer">Lignes non reprises · ${dropped.length}</summary>
+        <div class="list" style="padding:0">${dropped.map(([c, i]) => `
+          <div class="row-between" style="padding:8px 0;gap:8px"><span class="stack-8" style="gap:2px;min-width:0"><span style="font-size:14px">${esc(c.line.label)}</span>${c.reason ? `<span class="caption" style="margin:0">${esc(c.reason)}</span>` : ''}</span>
+          <button type="button" class="chip" data-keep="${i}">Reprendre</button></div>`).join('')}</div></details>` : ''}`;
     syncButton();
   };
 
   const syncButton = () => {
-    const n = proposals.filter((p) => p.checked && p.action !== 'ignore').length;
+    const n = cards.filter((c) => c.kept).length;
     applyBtn.disabled = n === 0;
-    applyBtn.textContent = n ? `Appliquer (${n})` : 'Appliquer';
+    applyBtn.textContent = n ? `Enregistrer (${n})` : 'Enregistrer';
   };
 
-  review.addEventListener('change', (e) => {
-    const pick = e.target.closest('[data-pick]');
-    if (pick) { proposals[Number(pick.dataset.pick)].checked = pick.checked; syncButton(); }
-  });
-  review.addEventListener('input', (e) => {
-    const n = e.target.closest('[data-name]');
-    if (n) proposals[Number(n.dataset.name)].name = n.value;
+  const onField = (e) => {
+    const f = e.target.closest('[data-f]');
+    if (!f) return;
+    const el = f.closest('[data-card]');
+    const c = cards[Number(el.dataset.card)];
+    c.form[f.dataset.f] = f.value;
+    f.classList.remove('warn');
+    el.querySelector('[data-cmp]').innerHTML = compareHtml(c);
+  };
+  review.addEventListener('input', onField);
+  review.addEventListener('change', onField);
+  review.addEventListener('click', (e) => {
+    const drop = e.target.closest('[data-drop]');
+    if (drop) { cards[Number(drop.dataset.drop)].kept = false; draw(); return; }
+    const keep = e.target.closest('[data-keep]');
+    if (keep) { cards[Number(keep.dataset.keep)].kept = true; draw(); s.el.querySelector(`[data-card="${keep.dataset.keep}"]`)?.scrollIntoView({ block: 'center' }); }
   });
 
   s.el.querySelector('#inv-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
-    review.innerHTML = '';
+    head.innerHTML = ''; review.innerHTML = ''; cards = []; syncButton();
     if (!file) return;
     if (file.size > MAX) { msg.innerHTML = notice('alert', message({ code: 'file_too_large' })); return; }
     msg.innerHTML = `<p class="notice" style="background:var(--cream);margin:0">${icon('clock', 18)}<span>Lecture de la facture… (jusqu’à une minute)</span></p>`;
@@ -130,31 +200,42 @@ export function openInvoiceImport(items, suppliers, onDone) {
       ({ invoice } = await callFunction('parse-invoice', { file: data, type: file.type || 'application/pdf', name: file.name }));
       supplier = resolveInvoiceSupplier(invoice.supplier_name ?? '', suppliers);
       msg.innerHTML = '';
-      recompute();
+      drawHead();
+      build();
     } catch (err) {
       msg.innerHTML = notice('alert', message(err));
     }
   });
 
   applyBtn.addEventListener('click', async () => {
-    const chosen = proposals.filter((p) => p.checked && p.action !== 'ignore');
-    if (chosen.some((p) => p.action === 'create' && !p.name.trim())) { msg.innerHTML = notice('alert', 'Donnez un nom à chaque nouvelle référence.'); return; }
-    if (chosen.some((p) => p.action === 'create') && !supplier.name.trim()) { msg.innerHTML = notice('alert', 'Indiquez le fournisseur.'); return; }
+    const chosen = cards.filter((c) => c.kept);
+    chosen.forEach((c) => { c.showErrors = true; });
+    const incomplete = chosen.filter((c) => problems(c).length);
+    if (incomplete.length) {
+      draw();
+      msg.innerHTML = notice('alert', `${incomplete.length} fiche${incomplete.length > 1 ? 's' : ''} incomplète${incomplete.length > 1 ? 's' : ''} : complétez les champs en jaune, ou retirez la ligne avec la poubelle.`);
+      s.el.querySelector('[data-card] .warn')?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    if (chosen.some((c) => c.kind === 'create') && !supplier.name.trim()) { msg.innerHTML = notice('alert', 'Indiquez le fournisseur.'); return; }
+    msg.innerHTML = '';
     applyBtn.disabled = true;
     let updated = 0, created = 0;
     try {
       const supplierId = supplier.id ?? (supplier.name.trim() ? (await suppliersApi.ensure(supplier.name)).id : null);
-      for (const p of chosen) {
-        await api.save(toCatalogFields({ ...p, name: p.name.trim() }, supplierId, invoice.invoice_date));
-        if (p.action === 'update') updated++; else created++;
-        p.checked = false; p.action = 'done'; // jamais enregistrée deux fois, même après une erreur
-
+      for (const c of chosen) {
+        const v = readForm(c.form);
+        const fields = { price_ht_cents: v.price, pack_qty: v.pack_qty, pack_unit: v.pack_unit };
+        if (c.kind === 'update') await api.save({ id: c.target.id, ...fields });
+        else await api.save({ ingredient_name: v.name, supplier_id: supplierId, purchase_notes: v.notes || null, ...fields });
+        if (c.kind === 'update') updated++; else created++;
+        c.kept = false; c.saved = true; // jamais enregistrée deux fois, même après une erreur
       }
       s.close();
       await onDone();
       toast([updated && `${updated} prix mis à jour`, created && `${created} référence${created > 1 ? 's' : ''} ajoutée${created > 1 ? 's' : ''}`].filter(Boolean).join(' · '));
     } catch (err) {
-      msg.innerHTML = notice('alert', `${updated + created} ligne(s) enregistrée(s) avant l’erreur : ${message(err)}`);
+      msg.innerHTML = notice('alert', `${updated + created} fiche(s) enregistrée(s) avant l’erreur : ${message(err)}`);
       await onDone();
       draw();
     }

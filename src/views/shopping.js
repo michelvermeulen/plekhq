@@ -1,4 +1,5 @@
 import { catalog as catalogApi, message, shopping as api, suppliers as suppliersApi } from '../lib/api.js';
+import { combo } from '../lib/combo.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { groupBySupplier, itemSuggestions, resolveSupplier, supplierOf, supplierSuggestions } from '../lib/shopping.js';
@@ -10,32 +11,6 @@ export const tasksSwitch = (active) => `
     <a href="#/taches" ${active === 'tasks' ? 'aria-current="page"' : ''}>${icon('tasks', 18)}Tâches</a>
     <a href="#/courses" ${active === 'shopping' ? 'aria-current="page"' : ''}>${icon('cart', 18)}Courses</a>
   </nav>`;
-
-/** Champ avec suggestions sous la saisie. `suggest(texte)` renvoie [{ html, value }]. */
-function combo(input, box, suggest, onPick) {
-  let open = false;
-  let options = [];
-  const draw = () => {
-    options = open ? suggest(input.value) : [];
-    input.setAttribute('aria-expanded', String(options.length > 0));
-    box.innerHTML = options.length
-      ? `<div class="results" role="listbox">${options.map((o, i) => `<button type="button" role="option" data-opt="${i}">${o.html}</button>`).join('')}</div>`
-      : '';
-  };
-  input.addEventListener('focus', () => { open = true; draw(); });
-  input.addEventListener('input', () => { open = true; draw(); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); open = false; draw(); } });
-  input.addEventListener('blur', () => setTimeout(() => { if (!box.contains(document.activeElement)) { open = false; draw(); } }, 150));
-  box.addEventListener('mousedown', (e) => e.preventDefault()); // garde le focus dans le champ
-  box.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-opt]');
-    if (!b) return;
-    const o = options[Number(b.dataset.opt)];
-    open = false; draw();
-    onPick(o);
-  });
-  return { close: () => { open = false; draw(); } };
-}
 
 const supLine = (label, registered) => label
   ? `<span class="caption" style="margin:0;white-space:nowrap">${esc(label)}${registered ? '' : ' · non enregistré'}</span>`
