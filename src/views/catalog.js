@@ -29,13 +29,12 @@ export async function renderCatalog(root) {
         <button type="button" class="icon-btn btn-primary" style="border-radius:var(--r-md);background:var(--forest);color:#fff;box-shadow:0 3px 0 var(--forest-deep)" data-action="new" aria-label="Ajouter une référence">${icon('plus', 22, 2.4)}</button>
       </header>
       <div class="stack">
-        <button type="button" class="btn btn-dashed" data-action="invoice">${icon('upload', 20)}Importer une facture (PDF ou photo)</button>
         <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Nom, fournisseur ou référence" aria-label="Rechercher dans le catalogue"></label>
         <div class="chips">
           <button type="button" class="chip" data-filter="all" aria-pressed="true">Toutes</button>
           <button type="button" class="chip" data-filter="price" aria-pressed="false" id="missing-chip">Prix à renseigner</button>
           <button type="button" class="chip" data-filter="allergens" aria-pressed="false" id="verify-chip">Allergènes à vérifier</button>
-          <button type="button" class="chip" data-action="import">${icon('upload', 16)} Importer CSV</button>
+          <button type="button" class="chip" data-action="invoice">${icon('upload', 16)} Importer une facture</button>
         </div>
       </div>
       <div id="rows"></div>
@@ -84,7 +83,7 @@ export async function renderCatalog(root) {
           ${i.price_ht_cents === null ? '<span class="pill pill-warn">À renseigner</span>' : `<span class="strong" style="font-size:15px">${esc(priceEuros(i.price_ht_cents))} HT</span>`}</span>
         <span class="row-between caption" style="font-size:13px"><span>${esc(i.supplier ?? 'Fournisseur ?')}</span><span>${esc(packLabel(i))}</span></span>
       </button>`).join('')}</div>`
-      : `<p class="card empty">${items.length ? 'Aucune référence ne correspond.' : 'Le catalogue est vide. Ajoutez une référence ou importez un fichier CSV.'}</p>`;
+      : `<p class="card empty">${items.length ? 'Aucune référence ne correspond.' : 'Le catalogue est vide. Ajoutez une référence ou importez une facture.'}</p>`;
   };
 
   const load = async () => {
@@ -111,7 +110,6 @@ export async function renderCatalog(root) {
       } catch (err) { b.disabled = false; toast(message(err)); }
     }),
     on(root, 'input', '#q', (e, input) => { query = input.value; draw(); }),
-    on(root, 'click', '[data-action=import]', () => openImport(items, suppliers, load)),
     on(root, 'click', '[data-action=invoice]', () => openInvoiceImport(items, suppliers, load)),
   ];
   await load();
@@ -248,75 +246,4 @@ export function openReferenceSheet({ item, types, suppliers = [], onSaved }) {
     try { await api.remove(item.id); s.close(); await onSaved?.(); toast('Référence supprimée'); } catch (err) { toast(message(err)); }
   });
   return s;
-}
-
-// ——— Import CSV : ajoute les références manquantes, préserve les prix déjà saisis, évite les doublons ———
-const UNIT_ALIASES = { g: 'g', gr: 'g', gramme: 'g', grammes: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', cl: 'cl', l: 'l', litre: 'l', litres: 'l', piece: 'piece', pieces: 'piece', pce: 'piece', u: 'piece', unite: 'piece', unites: 'piece' };
-
-export function parseCsv(text) {
-  const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
-  if (!lines.length) return [];
-  const sep = (lines[0].match(/;/g) ?? []).length >= (lines[0].match(/,/g) ?? []).length ? ';' : ',';
-  const split = (l) => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map((x) => x.trim()); };
-  const head = split(lines[0]).map((h) => normalizeName(h));
-  const col = (...names) => head.findIndex((h) => names.some((n) => h.startsWith(n)));
-  const ci = { name: col('ingredient', 'produit', 'nom', 'article'), supplier: col('fournisseur'), qty: col('quantite', 'conditionnement', 'qte'), unit: col('unite'), price: col('prix') };
-  if (ci.name < 0) throw new Error('Colonne « ingrédient » introuvable.');
-  return lines.slice(1).map((l, idx) => {
-    const c = split(l);
-    const unitKey = normalizeName(c[ci.unit] ?? '').replace(/ /g, '');
-    const priceRaw = (c[ci.price] ?? '').trim();
-    return {
-      ingredient_name: c[ci.name], supplier: ci.supplier >= 0 ? c[ci.supplier] || null : null,
-      pack_qty: ci.qty >= 0 ? parseNumber(c[ci.qty]) || null : null, pack_unit: UNIT_ALIASES[unitKey] ?? null,
-      price_ht_cents: priceRaw ? parsePrice(priceRaw) : null, source_line: idx + 2,
-    };
-  }).filter((r) => r.ingredient_name);
-}
-
-function sameReference(a, b) {
-  if (normalizeName(a.ingredient_name) !== normalizeName(b.ingredient_name)) return false;
-  if (supplierKey(a.supplier) !== supplierKey(b.supplier)) return false;
-  if (!a.pack_unit || !b.pack_unit) return a.pack_unit === b.pack_unit && Number(a.pack_qty ?? 0) === Number(b.pack_qty ?? 0);
-  const conv = convert(Number(a.pack_qty), a.pack_unit, b.pack_unit);
-  return conv !== null && Math.abs(conv - Number(b.pack_qty)) < 1e-9;
-}
-
-function openImport(existing, suppliers, onDone) {
-  const s = openSheet({
-    title: 'Importer un fichier CSV',
-    body: `<p style="margin:0">Colonnes attendues : ingrédient, fournisseur, quantité, unité, prix HT. Les références déjà présentes sont gardées telles quelles, y compris les prix que vous avez modifiés.</p>
-      <label class="field">Fichier<input class="input" type="file" accept=".csv,text/csv" id="csv"></label><div id="imp-msg"></div>`,
-    foot: '<button type="button" class="btn btn-primary" data-run disabled>Importer</button>',
-  });
-  let rows = [];
-  const msg = s.el.querySelector('#imp-msg');
-  s.el.querySelector('#csv').addEventListener('change', async (e) => {
-    try {
-      rows = parseCsv(await e.target.files[0].text());
-      const fresh = rows.filter((r) => !existing.some((x) => sameReference(r, x)));
-      rows = fresh;
-      msg.innerHTML = notice('ok', `${fresh.length} nouvelle${fresh.length > 1 ? 's' : ''} référence${fresh.length > 1 ? 's' : ''} à ajouter, ${fresh.filter((r) => r.price_ht_cents === null).length} sans prix.`);
-      s.el.querySelector('[data-run]').disabled = fresh.length === 0;
-    } catch (err) { msg.innerHTML = notice('alert', err.message); }
-  });
-  s.el.querySelector('[data-run]').addEventListener('click', async (e) => {
-    e.currentTarget.disabled = true;
-    let done = 0;
-    try {
-      const byKey = new Map(suppliers.map((x) => [x.name_key, x.id]));
-      for (const r of rows) {
-        const { supplier, ...fields } = r;
-        let supplier_id = null;
-        if (supplier) {
-          const k = supplierKey(supplier);
-          if (!byKey.has(k)) byKey.set(k, (await suppliersApi.ensure(supplier)).id);
-          supplier_id = byKey.get(k);
-        }
-        await api.save({ ...fields, supplier_id });
-        done++;
-      }
-      s.close(); await onDone(); toast(`${done} référence${done > 1 ? 's' : ''} importée${done > 1 ? 's' : ''}`);
-    } catch (err) { msg.innerHTML = notice('alert', `${done} importée(s) avant l’erreur : ${message(err)} Relancez l’import pour reprendre, sans doublon.`); await onDone(); }
-  });
 }
