@@ -112,6 +112,15 @@ export const compta = {
   setException: async (day, is_open) => check(await supabase.from('calendar_exceptions').upsert({ day, is_open })),
   clearException: async (day) => check(await supabase.from('calendar_exceptions').delete().eq('day', day)),
   setTarget: async (month, target_cents) => check(await supabase.from('monthly_targets').upsert({ month, target_cents }, { onConflict: 'month' })),
+  /** Tout ce qu'il faut pour un cumul sur plusieurs mois (exercice). */
+  async period(from, to) {
+    const [rev, targets, ex] = await Promise.all([
+      supabase.from('revenue_days').select('day, amount_cents').gte('day', from).lte('day', to).limit(2000),
+      supabase.from('monthly_targets').select('month, target_cents, imported_target_cents').gte('month', from).lte('month', to),
+      supabase.from('calendar_exceptions').select('day, is_open').gte('day', from).lte('day', to),
+    ]);
+    return { revenue: check(rev), targets: check(targets), exceptions: check(ex) };
+  },
   exceptionsBetween: async (from, to) => check(await supabase.from('calendar_exceptions').select('day, is_open').gte('day', from).lte('day', to)),
   async recent(limit = 60) {
     return check(await supabase.from('revenue_days').select('day, amount_cents').order('day', { ascending: false }).limit(limit));

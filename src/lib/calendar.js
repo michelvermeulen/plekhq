@@ -101,3 +101,46 @@ export function monthIndicators({ y, m, days, revenueByDate, targetCents, today 
 
   return { totalOpen, elapsedOpen, revenueCents, forecastCents, gapCents, pctOfForecast, pctOfTarget, perOpenDayCents, hasTarget };
 }
+
+/**
+ * Exercice comptable affiché sur l'accueil. Le premier va de l'ouverture (décembre 2025) au 31 décembre 2026 ;
+ * ensuite, année civile.
+ */
+export function exerciseFor(today) {
+  const y = Number(today.slice(0, 4));
+  if (today <= '2026-12-31') return { start: '2025-12-01', end: '2026-12-31', label: 'Exercice déc. 2025 – déc. 2026' };
+  return { start: `${y}-01-01`, end: `${y}-12-31`, label: `Exercice ${y}` };
+}
+
+/** Mois (année, mois) couverts par une période « AAAA-MM-JJ ». */
+export function monthsBetween(start, end) {
+  const out = [];
+  let [y, m] = start.split('-').map(Number);
+  const [ey, em] = end.split('-').map(Number);
+  while (y < ey || (y === ey && m <= em)) { out.push({ y, m }); m === 12 ? (y++, m = 1) : m++; }
+  return out;
+}
+
+/**
+ * Cumul sur plusieurs mois : CA à date, objectif total, prévisionnel à date (objectifs des mois passés
+ * + part du mois en cours au prorata des jours ouverts), écart.
+ */
+export function periodIndicators({ months, revenueByDate, exMap, targetsByMonth, today }) {
+  let revenueCents = 0, targetCents = 0, forecastCents = 0;
+  const missingTargets = [];
+  for (const { y, m } of months) {
+    const key = iso(y, m, 1);
+    const t = targetsByMonth.get(key);
+    const days = monthDays(y, m, exMap);
+    const ind = monthIndicators({ y, m, days, revenueByDate, targetCents: t ?? null, today });
+    revenueCents += ind.revenueCents;
+    if (t === null || t === undefined) { missingTargets.push(key); continue; }
+    targetCents += t;
+    forecastCents += ind.forecastCents ?? 0;
+  }
+  return {
+    revenueCents, targetCents, forecastCents, missingTargets,
+    gapCents: targetCents ? revenueCents - forecastCents : null,
+    pctOfTarget: targetCents ? (revenueCents / targetCents) * 100 : null,
+  };
+}

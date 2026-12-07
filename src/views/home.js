@@ -1,5 +1,5 @@
-import { board as boardApi, message, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
-import { todayParis } from '../lib/calendar.js';
+import { board as boardApi, compta as comptaApi, message, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
+import { exerciseFor, monthsBetween, periodIndicators, todayParis } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, toast } from '../lib/dom.js';
 import { feteDuJour } from '../lib/namedays.js';
@@ -28,8 +28,8 @@ export async function renderHome(root) {
     </main>`;
   loadBoard(root.querySelector('#board'), fete);
 
-  const [month, taskList, recipeList, items, cart] = await Promise.all([
-    loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(),
+  const [month, taskList, recipeList, items, cart, year] = await Promise.all([
+    loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(), loadExercise(today),
   ]);
   const toBuy = cart.filter((i) => !i.checked_at).length;
   const open = taskList.filter((t) => !t.done_at);
@@ -59,6 +59,8 @@ export async function renderHome(root) {
       <div class="bar" aria-hidden="true"><i style="width:${progress}%"></i>${marker === null ? '' : `<b style="left:${marker}%"></b>`}</div>
       <span class="caption" style="color:inherit">${ind.hasTarget ? `${esc(pct(ind.pctOfTarget))} de l’objectif de ${esc(euros(month.targetCents, 0))} · trait = prévisionnel à date` : 'Aucun objectif pour ce mois'}</span>
     </a>
+
+    ${yearTile(year)}
 
     <a href="#/taches" class="tile m-tasks">
       <div class="row">
@@ -142,4 +144,37 @@ function bind(el, fete, ideas = []) {
   el.querySelectorAll('[data-board-copy]').forEach((b) => b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(ideas[Number(b.dataset.boardCopy)].text); toast('Copié'); } catch { toast('Copie impossible sur cet appareil'); }
   }));
+}
+
+// ——— Cumul sur l'exercice ———
+async function loadExercise(today) {
+  const ex = exerciseFor(today);
+  const { revenue, targets, exceptions } = await comptaApi.period(ex.start, ex.end);
+  const ind = periodIndicators({
+    months: monthsBetween(ex.start, ex.end),
+    revenueByDate: new Map(revenue.map((r) => [r.day, r.amount_cents])),
+    exMap: new Map(exceptions.map((e) => [e.day, e.is_open])),
+    targetsByMonth: new Map(targets.map((t) => [t.month, t.target_cents ?? t.imported_target_cents])),
+    today,
+  });
+  return { ...ex, ind };
+}
+
+function yearTile({ label, ind }) {
+  const has = ind.targetCents > 0;
+  const progress = has ? Math.min(100, (ind.revenueCents / ind.targetCents) * 100) : 0;
+  const marker = has ? Math.min(100, (ind.forecastCents / ind.targetCents) * 100) : null;
+  return `
+    <a href="#/compta" class="tile m-compta">
+      <div class="row">
+        <span class="tile-icon">${icon('compta')}</span>
+        <span class="grow label" style="color:inherit">CA HT cumulé · ${esc(label)}</span>
+      </div>
+      <div class="row-between" style="align-items:baseline">
+        <span class="number" style="color:var(--ink)">${esc(euros(ind.revenueCents, 0))}</span>
+        ${has ? `<span class="pill ${ind.gapCents < 0 ? 'pill-alert' : 'pill-ok'}">${esc(signedEuros(ind.gapCents))} vs prévu</span>` : '<span class="pill pill-warn">Objectifs à définir</span>'}
+      </div>
+      <div class="bar" aria-hidden="true"><i style="width:${progress}%"></i>${marker === null ? '' : `<b style="left:${marker}%"></b>`}</div>
+      <span class="caption" style="color:inherit">${has ? `${esc(pct(ind.pctOfTarget))} de l’objectif annuel de ${esc(euros(ind.targetCents, 0))} · trait = prévisionnel à date` : 'Aucun objectif mensuel saisi pour cet exercice'}${ind.missingTargets.length && has ? ` · ${ind.missingTargets.length} mois sans objectif` : ''}</span>
+    </a>`;
 }

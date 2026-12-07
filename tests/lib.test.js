@@ -237,3 +237,20 @@ describe('fêtes du jour', () => {
     expect(feteDuJour('2027-05-17').feasts).toEqual(['Lundi de Pentecôte']);
   });
 });
+
+import { exerciseFor, monthsBetween, periodIndicators } from '../src/lib/calendar.js';
+describe('cumul sur l’exercice', () => {
+  it('premier exercice depuis l’ouverture, puis année civile', () => {
+    expect(exerciseFor('2026-12-07').start).toBe('2025-12-01');
+    expect(exerciseFor('2027-03-02')).toMatchObject({ start: '2027-01-01', end: '2027-12-31' });
+    expect(monthsBetween('2025-12-01', '2026-02-28').map((x) => `${x.y}-${x.m}`)).toEqual(['2025-12', '2026-1', '2026-2']);
+  });
+  it('mois passés en entier, mois en cours au prorata', () => {
+    const months = monthsBetween('2026-11-01', '2026-12-31');
+    const targetsByMonth = new Map([['2026-11-01', 100000], ['2026-12-01', 220000]]);
+    const revenueByDate = new Map([['2026-11-10', 90000], ['2026-12-01', 10000]]);
+    const r = periodIndicators({ months, revenueByDate, exMap: new Map(), targetsByMonth, today: '2026-12-01' });
+    // décembre 2026 : 22 jours ouverts (mar.–sam., hors Noël), 1 écoulé → 10 000 prévus.
+    expect(r).toMatchObject({ revenueCents: 100000, targetCents: 320000, forecastCents: 110000, gapCents: -10000 });
+  });
+});
