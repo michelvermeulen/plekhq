@@ -10,6 +10,7 @@ export const tasksSwitch = (active) => `
   <nav class="list-switch" aria-label="Listes">
     <a href="#/taches" ${active === 'tasks' ? 'aria-current="page"' : ''}>${icon('tasks', 18)}Tâches</a>
     <a href="#/courses" ${active === 'shopping' ? 'aria-current="page"' : ''}>${icon('cart', 18)}Courses</a>
+    <a href="#/releves" ${active === 'temps' ? 'aria-current="page"' : ''}>${icon('thermo', 18)}Relevés</a>
   </nav>`;
 
 const supLine = (label, registered) => label

@@ -40,6 +40,7 @@ export const MESSAGES = {
   file_too_large: 'Fichier trop lourd (8 Mo maximum).',
   unreadable_file: 'OpenAI n’a pas pu lire ce fichier. Essayez un PDF ou une photo plus nette.',
   not_an_invoice: 'Ce document ne ressemble pas à une facture.',
+  readings_action_when_out: 'Température hors plage : indiquez l’action corrective.',
   invalid_ideas: 'L’IA n’a pas donné d’idées exploitables. Réessayez.',
 };
 export function message(err) {
@@ -148,6 +149,18 @@ export const suppliers = {
   list: async () => check(await supabase.from('suppliers').select('id, name, name_key').order('name')),
   /** Renvoie le fournisseur existant si le nom normalisé correspond, sinon le crée. */
   ensure: async (name) => check(await supabase.rpc('ensure_supplier', { p_name: name })),
+};
+
+// ——— Relevés de températures ———
+export const temps = {
+  fridges: async () => check(await supabase.from('fridges').select('*').order('position').order('created_at')),
+  saveFridge: async (f) => (f.id
+    ? check(await supabase.from('fridges').update({ name: f.name, min_c: f.min_c, max_c: f.max_c, active: f.active }).eq('id', f.id).select().single())
+    : check(await supabase.from('fridges').insert({ name: f.name, min_c: f.min_c, max_c: f.max_c, position: f.position ?? 99 }).select().single())),
+  between: async (from, to) => check(await supabase.from('temperature_readings').select('*').gte('day', from).lte('day', to).order('day').limit(5000)),
+  /** Enregistre (ou corrige, le jour même) des relevés ; la plage est recopiée par la base. */
+  save: async (rows) => check(await supabase.from('temperature_readings')
+    .upsert(rows.map((r) => ({ ...r, min_c: 0, max_c: 0 })), { onConflict: 'fridge_id,day,slot' }).select()),
 };
 
 // ——— Panneau de comptoir ———

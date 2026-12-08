@@ -9,6 +9,7 @@ const P = {
   search: '<circle cx="11" cy="11" r="6.5" fill="currentColor" fill-opacity=".2" stroke="none"/><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   cart: '<path d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M3 3h2.2l.8 3m0 0h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7zM9.5 20h.01M17 20h.01"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="3" fill="currentColor" fill-opacity=".2" stroke="none"/><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  thermo: '<path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0zM12 10v6.5"/><circle cx="12" cy="17.2" r="1.4" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="m15 18-6-6 6-6"/>',

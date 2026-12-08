@@ -254,3 +254,25 @@ describe('cumul sur l’exercice', () => {
     expect(r).toMatchObject({ revenueCents: 100000, targetCents: 320000, forecastCents: 110000, gapCents: -10000 });
   });
 });
+
+import { checkEntry, daySummary, defaultSlot, parseTemp } from '../src/lib/temps.js';
+describe('relevés de températures', () => {
+  const f = { id: 'f1', min_c: 0, max_c: 4, active: true };
+  it('lit les saisies françaises', () => {
+    expect([parseTemp('3,5'), parseTemp(' -18 '), parseTemp('−2'), parseTemp('4°C'), parseTemp(''), parseTemp('abc')]).toEqual([3.5, -18, -2, 4, null, NaN]);
+  });
+  it('hors plage = action corrective obligatoire', () => {
+    expect(checkEntry(f, '3', '')).toEqual({ value: 3, out: false });
+    expect(checkEntry(f, '6,5', '').error).toBe('action');
+    expect(checkEntry(f, '6,5', 'Porte refermée')).toEqual({ value: 6.5, out: true });
+    expect(checkEntry(f, '', '')).toEqual({ skip: true });
+  });
+  it('créneau et avancement du jour', () => {
+    expect([defaultSlot(8), defaultSlot(15)]).toEqual(['matin', 'soir']);
+    const s = daySummary([f, { id: 'f2', active: true }, { id: 'f3', active: false }], [
+      { fridge_id: 'f1', day: '2026-12-08', slot: 'matin', out_of_range: false },
+      { fridge_id: 'f2', day: '2026-12-08', slot: 'matin', out_of_range: true },
+    ], '2026-12-08');
+    expect(s).toEqual({ matin: { done: 2, total: 2, out: 1 }, soir: { done: 0, total: 2, out: 0 } });
+  });
+});

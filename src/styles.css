@@ -115,7 +115,7 @@ h1, h2, h3 { margin: 0; }
 .textarea { padding: 12px 14px; line-height: 22px; resize: vertical; min-height: 120px; }
 .input::placeholder, .textarea::placeholder, .search input::placeholder { color: #7A7266; opacity: 1; }
 .input:focus, .select:focus, .textarea:focus, .search:focus-within { outline: none; border-color: var(--forest); box-shadow: 0 0 0 3px rgba(31, 81, 53, .2); }
-.input.warn { background-color: var(--warn-bg); border-color: var(--sun-ink); }
+.input.warn, .textarea.warn, .select.warn { background-color: var(--warn-bg); border-color: var(--sun-ink); }
 /* Dates : même hauteur que les autres champs, texte calé à gauche (Safari iOS les centre et les rétrécit). */
 .input[type="date"], .input[type="month"], .input[type="time"] { display: block; line-height: calc(var(--field-h) - 3px); }
 .input::-webkit-date-and-time-value { text-align: left; margin: 0; }
@@ -194,8 +194,8 @@ h1, h2, h3 { margin: 0; }
 .login .card { width: 100%; max-width: 420px; }
 
 /* Bascule Tâches / Courses */
-.list-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--paper); border: 1.5px solid var(--line); border-radius: 999px; }
-.list-switch a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: 999px; text-decoration: none; color: var(--ink-soft); font-weight: 600; font-size: 15px; }
+.list-switch { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 4px; padding: 4px; background: var(--paper); border: 1.5px solid var(--line); border-radius: 999px; }
+.list-switch a { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 40px; border-radius: 999px; text-decoration: none; color: var(--ink-soft); font-weight: 600; font-size: 15px; }
 .list-switch a[aria-current="page"] { background: var(--sun); color: var(--sun-ink); font-weight: 700; }
 
 /* Fête du jour */
@@ -214,3 +214,30 @@ h1, h2, h3 { margin: 0; }
 .board-text { grid-column: 1; font: 700 18px/25px var(--display); }
 .board-copy { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 44px; height: 44px; border-radius: 999px; border: 0; background: rgba(255, 244, 228, .12); color: #FFF4E4; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .board-note { font-size: 13px; line-height: 18px; color: rgba(255, 244, 228, .75); }
+
+/* Relevés de températures */
+.m-temps { background: var(--sky); color: var(--sky-ink); }
+.temp-row { background: var(--paper); border-radius: var(--r-lg); padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 0 0 1.5px transparent; }
+.temp-row.is-out { box-shadow: inset 0 0 0 2px var(--alert-ink); }
+.temp-input { display: flex; align-items: center; gap: 6px; flex: none; font-weight: 700; color: var(--ink-soft); }
+.temp-input .input { width: 88px; text-align: right; font-size: 20px; font-weight: 700; }
+.table-scroll { overflow-x: auto; background: var(--paper); border-radius: var(--r-md); }
+.t-table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; }
+.t-table th, .t-table td { padding: 8px 10px; text-align: left; white-space: nowrap; border-top: 1px solid var(--divider); }
+.t-table thead th { font-size: 12px; font-weight: 700; color: var(--ink-soft); border-top: 0; vertical-align: bottom; }
+.t-table tbody th { font-weight: 600; }
+.t-out { color: var(--alert-ink); font-weight: 800; }
+td.t-out { background: var(--alert-bg); }
+.t-miss { color: #9A9184; }
+.t-closed td { color: var(--ink-soft); font-style: italic; }
+.t-actions { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 20px; }
+@media print {
+  .tabbar, .no-print, .offline-banner { display: none !important; }
+  body { background: #fff; padding-top: 0; }
+  body::before { display: none; }
+  .report { padding: 0; max-width: none; }
+  .report .table-scroll { overflow: visible; border-radius: 0; }
+  .t-report th, .t-report td { border: 1px solid #999; padding: 4px 6px; font-size: 11px; }
+  @page { size: A4 landscape; margin: 12mm; }
+}
+a.chip { text-decoration: none; }

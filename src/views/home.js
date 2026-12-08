@@ -1,9 +1,10 @@
-import { board as boardApi, compta as comptaApi, message, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
+import { board as boardApi, compta as comptaApi, message, temps as tempsApi, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
 import { exerciseFor, monthsBetween, periodIndicators, todayParis } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, toast } from '../lib/dom.js';
 import { feteDuJour } from '../lib/namedays.js';
 import { momentRank } from '../lib/recurrence.js';
+import { daySummary } from '../lib/temps.js';
 import { confirmSheet } from '../lib/sheet.js';
 import { euros, longToday, monthName, pct, signedEuros } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
@@ -28,8 +29,8 @@ export async function renderHome(root) {
     </main>`;
   loadBoard(root.querySelector('#board'), fete);
 
-  const [month, taskList, recipeList, items, cart, year] = await Promise.all([
-    loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(), loadExercise(today),
+  const [month, taskList, recipeList, items, cart, year, fridges, todayReadings] = await Promise.all([
+    loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(), loadExercise(today), tempsApi.fridges(), tempsApi.between(today, today),
   ]);
   const toBuy = cart.filter((i) => !i.checked_at).length;
   const open = taskList.filter((t) => !t.done_at);
@@ -73,6 +74,8 @@ export async function renderHome(root) {
         ${todayTasks.length > 6 ? `<span class="caption" style="display:block;margin:0;padding:8px 0">+ ${todayTasks.length - 6} autre${todayTasks.length - 6 > 1 ? 's' : ''}</span>` : ''}</div>`
         : '<span style="font-size:15px">Rien de prévu aujourd’hui.</span>'}
     </a>
+
+    ${tempsTile(daySummary(fridges, todayReadings, today))}
 
     <a href="#/courses" class="tile m-tasks" style="flex-direction:row;align-items:center;gap:12px">
       <span class="tile-icon">${icon('cart')}</span>
@@ -176,5 +179,23 @@ function yearTile({ label, ind }) {
       </div>
       <div class="bar" aria-hidden="true"><i style="width:${progress}%"></i>${marker === null ? '' : `<b style="left:${marker}%"></b>`}</div>
       <span class="caption" style="color:inherit">${has ? `${esc(pct(ind.pctOfTarget))} de l’objectif annuel de ${esc(euros(ind.targetCents, 0))} · trait = prévisionnel à date` : 'Aucun objectif mensuel saisi pour cet exercice'}${ind.missingTargets.length && has ? ` · ${ind.missingTargets.length} mois sans objectif` : ''}</span>
+    </a>`;
+}
+
+// ——— Relevés de températures du jour ———
+function tempsTile(sum) {
+  if (!sum.matin.total) return '';
+  const hour = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hour12: false }).format(new Date()));
+  const out = sum.matin.out + sum.soir.out;
+  const late = hour >= 11 && sum.matin.done < sum.matin.total ? 'Relevé du matin à faire' : hour >= 17 && sum.soir.done < sum.soir.total ? 'Relevé du soir à faire' : '';
+  const part = (l, x) => `${l} ${x.done}/${x.total}`;
+  return `
+    <a href="#/releves" class="tile m-temps" style="flex-direction:row;align-items:center;gap:12px">
+      <span class="tile-icon">${icon('thermo')}</span>
+      <span class="grow stack-8" style="gap:2px">
+        <span class="label" style="color:inherit">Relevés de température</span>
+        <span style="font-size:15px;font-weight:600;color:var(--ink)">${part('Matin', sum.matin)} · ${part('Soir', sum.soir)}</span>
+      </span>
+      ${out ? `<span class="pill pill-alert">${out} hors plage</span>` : late ? `<span class="pill pill-warn">${late}</span>` : ''}
     </a>`;
 }
