@@ -3,7 +3,7 @@ import { compta as comptaApi, message, temps as api } from '../lib/api.js';
 import { iso, monthDays, todayParis } from '../lib/calendar.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
-import { checkEntry, daySummary, defaultSlot, fmtTemp, isOut, parseTemp, rangeLabel, SLOTS } from '../lib/temps.js';
+import { addAction, checkEntry, daySummary, defaultSlot, fmtTemp, isOut, parseTemp, QUICK_ACTIONS, rangeLabel, SLOTS } from '../lib/temps.js';
 import { tasksSwitch } from './shopping.js';
 
 const INITIALS_KEY = 'plekhq.initials';
@@ -46,6 +46,7 @@ export async function renderTemps(root) {
     </main>`;
 
   const form = root.querySelector('#temp-form');
+  const initialDraft = (saved) => ({ value: tempInput(saved?.value_c), action: saved?.corrective_action ?? '', off: Boolean(saved?.switched_off) });
   const find = (fid, s = slot, d = today) => readings.find((r) => r.fridge_id === fid && r.slot === s && r.day === d);
 
   const drawSlots = () => {
@@ -59,23 +60,25 @@ export async function renderTemps(root) {
 
   const rowHtml = (f) => {
     const saved = find(f.id);
-    const d = drafts[slot]?.[f.id] ?? { value: tempInput(saved?.value_c), action: saved?.corrective_action ?? '' };
+    const d = drafts[slot]?.[f.id] ?? initialDraft(saved);
     const v = parseTemp(d.value);
-    const out = typeof v === 'number' && !Number.isNaN(v) && isOut(v, f);
+    const out = !d.off && typeof v === 'number' && !Number.isNaN(v) && isOut(v, f);
     return `
-      <article class="temp-row ${out ? 'is-out' : ''}" data-fridge="${f.id}">
+      <article class="temp-row ${out ? 'is-out' : ''} ${d.off ? 'is-off' : ''}" data-fridge="${f.id}">
         <div class="row" style="gap:12px;align-items:center">
           <div class="stack-8 grow" style="gap:2px;min-width:0">
             <strong style="font-size:16px">${esc(f.name)}</strong>
             <span class="caption" style="margin:0">Plage ${esc(rangeLabel(f))}</span>
           </div>
           <label class="temp-input"><span class="sr-only">Température ${esc(f.name)}</span>
-            <input class="input" data-value inputmode="decimal" value="${esc(d.value)}" placeholder="—" aria-describedby="st-${f.id}"><span aria-hidden="true">°C</span></label>
+            <input class="input" data-value inputmode="decimal" value="${d.off ? '' : esc(d.value)}" placeholder="${d.off ? 'NA' : '—'}" ${d.off ? 'disabled' : ''} aria-describedby="st-${f.id}"><span aria-hidden="true">°C</span></label>
+          <button type="button" class="na-btn" data-off aria-pressed="${d.off}" aria-label="Frigo éteint ou non utilisé (non applicable)">NA</button>
         </div>
-        <span class="caption" id="st-${f.id}" style="margin:0">${saved
-          ? `<span class="pill ${saved.out_of_range ? 'pill-alert' : 'pill-ok'}">${esc(fmtTemp(saved.value_c))}</span> relevé à ${esc(timeFr(saved.recorded_at))}${saved.initials ? ` par ${esc(saved.initials)}` : ''}`
+        <span class="caption" id="st-${f.id}" style="margin:0">${d.off && !saved?.switched_off ? 'Éteint ou non utilisé : sera noté NA' : saved
+          ? `${saved.switched_off ? '<span class="pill">NA · éteint</span>' : `<span class="pill ${saved.out_of_range ? 'pill-alert' : 'pill-ok'}">${esc(fmtTemp(saved.value_c))}</span>`} relevé à ${esc(timeFr(saved.recorded_at))}${saved.initials ? ` par ${esc(saved.initials)}` : ''}`
           : 'Pas encore relevé'}</span>
-        ${out ? `<label class="field">Action corrective *<textarea class="textarea" data-action rows="2" style="min-height:72px" placeholder="Ex. porte mal fermée : refermée, nouveau relevé dans 1 h">${esc(d.action)}</textarea></label>
+        ${out ? `<label class="field">Action corrective *<textarea class="textarea" data-action rows="2" style="min-height:72px" placeholder="Touchez une action ci-dessous ou écrivez la vôtre">${esc(d.action)}</textarea></label>
+          <div class="chips quick-actions" role="group" aria-label="Actions courantes">${QUICK_ACTIONS.map((q, i) => `<button type="button" class="chip" data-quick="${i}">${icon('plus', 14, 2.4)} ${esc(q)}</button>`).join('')}</div>
           <span class="caption" style="margin:0;color:var(--alert-ink)">Hors plage : notez ce que vous avez fait (produits vérifiés, déplacés ou jetés, technicien appelé…).</span>` : ''}
       </article>`;
   };
@@ -90,6 +93,7 @@ export async function renderTemps(root) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
     const cell = (fid, d) => SLOTS.map(([k, l]) => {
       const r = find(fid, k, d);
+      if (r?.switched_off) return `<span class="t-miss" title="${l} : éteint">NA</span>`;
       return r ? `<span class="${r.out_of_range ? 't-out' : ''}" title="${l}">${esc(fmtTemp(r.value_c).replace(' °C', '°'))}</span>` : `<span class="t-miss" title="${l} : pas de relevé">–</span>`;
     }).join('<span aria-hidden="true"> / </span>');
     root.querySelector('#history').innerHTML = `
@@ -106,25 +110,46 @@ export async function renderTemps(root) {
     draw();
   };
 
+  const draftOf = (fid) => {
+    drafts[slot] ??= {};
+    return (drafts[slot][fid] ??= initialDraft(find(fid)));
+  };
+  const redrawRow = (fid, focusSel) => {
+    const f = fridges.find((x) => x.id === fid);
+    root.querySelector(`[data-fridge="${fid}"]`).outerHTML = rowHtml(f);
+    const el = focusSel && root.querySelector(`[data-fridge="${fid}"] ${focusSel}`);
+    if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); }
+  };
+
   const offs = [
+    on(root, 'click', '[data-off]', (e, b) => {
+      const fid = b.closest('[data-fridge]').dataset.fridge;
+      const d = draftOf(fid);
+      d.off = !d.off;
+      if (d.off) { d.value = ''; d.action = ''; }
+      redrawRow(fid, d.off ? '[data-off]' : '[data-value]');
+    }),
+    on(root, 'click', '[data-quick]', (e, b) => {
+      const fid = b.closest('[data-fridge]').dataset.fridge;
+      const d = draftOf(fid);
+      d.action = addAction(d.action, QUICK_ACTIONS[Number(b.dataset.quick)]);
+      const ta = root.querySelector(`[data-fridge="${fid}"] [data-action]`);
+      ta.value = d.action;
+      ta.classList.remove('warn');
+    }),
     on(root, 'click', '[data-slot]', (e, b) => { slot = b.dataset.slot; form.querySelector('#form-msg').innerHTML = ''; drawSlots(); drawRows(); }),
     on(root, 'input', '[data-value], [data-action]', (e, el) => {
       const row = el.closest('[data-fridge]');
       const fid = row.dataset.fridge;
-      drafts[slot] ??= {};
-      const saved = find(fid);
-      const d = (drafts[slot][fid] ??= { value: tempInput(saved?.value_c), action: saved?.corrective_action ?? '' });
+      const d = draftOf(fid);
+      el.classList.remove('warn');
       if (el.matches('[data-value]')) {
         const before = row.classList.contains('is-out');
         d.value = el.value;
         const f = fridges.find((x) => x.id === fid);
         const v = parseTemp(d.value);
         const out = typeof v === 'number' && !Number.isNaN(v) && isOut(v, f);
-        if (out !== before) { // afficher ou masquer le champ d'action corrective sans perdre le focus
-          row.outerHTML = rowHtml(f);
-          const input = root.querySelector(`[data-fridge="${fid}"] [data-value]`);
-          input.focus(); input.setSelectionRange(input.value.length, input.value.length);
-        }
+        if (out !== before) redrawRow(fid, '[data-value]'); // afficher ou masquer l'action corrective sans perdre le focus
       } else d.action = el.value;
     }),
   ];
@@ -140,12 +165,17 @@ export async function renderTemps(root) {
       const d = drafts[slot]?.[f.id];
       if (!d) continue; // rien de modifié
       const saved = find(f.id);
-      const c = checkEntry(f, d.value, d.action);
+      const c = checkEntry(f, d.value, d.action, d.off);
       if (c.skip) continue;
+      if (c.off) {
+        if (saved?.switched_off) continue;
+        rows.push({ fridge_id: f.id, day: today, slot, value_c: null, switched_off: true, corrective_action: null, initials: initials || null });
+        continue;
+      }
       const el = root.querySelector(`[data-fridge="${f.id}"]`);
       if (c.error) { el.querySelector(c.error === 'action' ? '[data-action]' : '[data-value]')?.classList.add('warn'); firstBad ??= el; continue; }
-      if (saved && Number(saved.value_c) === c.value && (saved.corrective_action ?? '') === (d.action ?? '').trim()) continue;
-      rows.push({ fridge_id: f.id, day: today, slot, value_c: c.value, corrective_action: c.out ? d.action.trim() : null, initials: initials || null });
+      if (saved && !saved.switched_off && Number(saved.value_c) === c.value && (saved.corrective_action ?? '') === (d.action ?? '').trim()) continue;
+      rows.push({ fridge_id: f.id, day: today, slot, value_c: c.value, switched_off: false, corrective_action: c.out ? d.action.trim() : null, initials: initials || null });
     }
     if (firstBad) {
       msg.innerHTML = notice('alert', 'Vérifiez les champs en jaune : température illisible, ou action corrective manquante pour une valeur hors plage.');
@@ -221,6 +251,7 @@ export async function renderTempsReport(root, params = []) {
           const by = [...new Set(readings.filter((r) => r.day === d.date && r.initials).map((r) => r.initials))].join(', ');
           return `<tr><th scope="row">${esc(dayFr(d.date))}</th>${shown.map((f) => SLOTS.map(([s]) => {
             const r = get(f.id, d.date, s);
+            if (r?.switched_off) return `<td class="t-miss">NA<br><span class="caption">éteint</span></td>`;
             return r ? `<td class="${r.out_of_range ? 't-out' : ''}">${esc(fmtTemp(r.value_c))}<br><span class="caption">${esc(timeFr(r.recorded_at))}</span></td>` : '<td class="t-miss">—</td>';
           }).join('')).join('')}<td>${esc(by)}</td></tr>`;
         }).join('')}</tbody>
@@ -229,6 +260,7 @@ export async function renderTempsReport(root, params = []) {
         <h2 class="heading">Écarts et actions correctives · ${outs.length}</h2>
         ${outs.length ? `<ul class="t-actions">${outs.map((r) => `<li><strong>${esc(dayFr(r.day))}, ${r.slot}, ${esc(name(r.fridge_id))} : ${esc(fmtTemp(r.value_c))}</strong> (plage ${esc(rangeLabel(r))}) — ${esc(r.corrective_action ?? '')}${r.initials ? ` · ${esc(r.initials)}` : ''}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Aucun relevé hors plage ce mois-ci.</p>'}
       </section>
+      <p class="caption" style="margin:0">NA : appareil éteint ou non utilisé au moment du relevé.</p>
       <p class="caption" style="margin:0">Généré le ${esc(new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }))} depuis Plek HQ. Heures de saisie enregistrées automatiquement.</p>
     </main>`;
   const off = on(root, 'click', '[data-print]', () => window.print());

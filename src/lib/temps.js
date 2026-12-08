@@ -28,8 +28,27 @@ export function daySummary(fridges, readings, day) {
   return out;
 }
 
-/** Contrôle d'une saisie avant envoi : valeur lisible, action corrective si hors plage. */
-export function checkEntry(f, raw, action) {
+/** Actions correctives les plus courantes, insérées en un geste. */
+export const QUICK_ACTIONS = [
+  'Porte mal fermée : refermée',
+  'Porte ouverte longtemps (livraison, réassort)',
+  'Dégivrage en cours',
+  'Thermostat réglé',
+  'Produits transférés dans un autre frigo',
+  'Produits sensibles jetés',
+  'Technicien appelé',
+  'Nouveau relevé dans 1 h',
+];
+/** Ajoute une action rapide au texte existant, sans doublon. */
+export function addAction(text, quick) {
+  const t = String(text ?? '').trim();
+  if (t.toLowerCase().includes(quick.toLowerCase())) return t;
+  return t ? `${t.replace(/[.;,]$/, '')}. ${quick}` : quick;
+}
+
+/** Contrôle d'une saisie avant envoi : valeur lisible, action corrective si hors plage. Frigo éteint : NA. */
+export function checkEntry(f, raw, action, off = false) {
+  if (off) return { off: true };
   const v = parseTemp(raw);
   if (v === null) return { skip: true };
   if (Number.isNaN(v)) return { error: 'value' };

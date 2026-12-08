@@ -276,3 +276,13 @@ describe('relevés de températures', () => {
     expect(s).toEqual({ matin: { done: 2, total: 2, out: 1 }, soir: { done: 0, total: 2, out: 0 } });
   });
 });
+
+import { addAction } from '../src/lib/temps.js';
+describe('relevés : NA et actions rapides', () => {
+  it('frigo éteint', () => { expect(checkEntry({ min_c: 0, max_c: 4 }, '', '', true)).toEqual({ off: true }); });
+  it('actions ajoutées sans doublon', () => {
+    expect(addAction('', 'Thermostat réglé')).toBe('Thermostat réglé');
+    expect(addAction('Porte mal fermée : refermée.', 'Nouveau relevé dans 1 h')).toBe('Porte mal fermée : refermée. Nouveau relevé dans 1 h');
+    expect(addAction('Thermostat réglé', 'thermostat réglé')).toBe('Thermostat réglé');
+  });
+});

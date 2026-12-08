@@ -1,6 +1,6 @@
 // Service worker Plek HQ. Incrémenter VERSION à chaque changement de stratégie de cache.
 // Présentation (HTML, JS, CSS, icônes) en cache versionné ; les API Supabase passent toujours par le réseau.
-const VERSION = 'plekhq-v13';
+const VERSION = 'plekhq-v14';
 const SCOPE = self.registration.scope;
 
 self.addEventListener('install', (event) => {
