@@ -31,7 +31,7 @@ export function daySummary(fridges, readings, day) {
 /** Actions correctives les plus courantes, insérées en un geste. */
 export const QUICK_ACTIONS = [
   'Porte mal fermée : refermée',
-  'Porte ouverte longtemps (livraison, réassort)',
+  'Porte ouverte au réassort',
   'Dégivrage en cours',
   'Thermostat réglé',
   'Produits transférés dans un autre frigo',

@@ -40,7 +40,7 @@ export async function renderTemps(root) {
         <p class="caption" style="margin:0">Un relevé se corrige le jour même et ne se supprime pas : c’est votre registre de contrôle.</p>
       </form>
       <section class="stack-8">
-        <div class="row-between"><h2 class="label">7 derniers jours</h2><a class="chip" href="#/releves/rapport/${today.slice(0, 7)}">${icon('upload', 16)} Rapport du mois</a></div>
+        <div class="row-between"><h2 class="label">7 derniers jours</h2><a class="chip" href="#/releves/rapport/${today.slice(0, 7)}">${icon('calendar', 16)}Rapport du mois</a></div>
         <div id="history"></div>
       </section>
     </main>`;

@@ -87,7 +87,8 @@ h1, h2, h3 { margin: 0; }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .btn-block { width: 100%; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chip { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--control); background: var(--paper); font-weight: 600; font-size: 14px; cursor: pointer; }
+.chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--control); background: var(--paper); color: var(--ink); font: 600 14px/1.2 var(--sans); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.chip svg { flex: none; }
 .chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 .seg { min-height: 48px; min-width: 56px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--control); background: var(--paper); font: 800 16px var(--display); cursor: pointer; }
 .seg[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -225,7 +226,7 @@ h1, h2, h3 { margin: 0; }
 .na-btn { flex: none; height: var(--field-h); min-width: 52px; padding: 0 10px; border-radius: var(--r-field); border: 1.5px solid var(--control); background: var(--paper); color: var(--ink-soft); font: 700 14px var(--sans); cursor: pointer; }
 .na-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .quick-actions { gap: 8px; }
-.quick-actions .chip { min-height: 36px; font-size: 13px; padding: 0 12px; }
+.quick-actions .chip { min-height: 36px; font-size: 13px; padding: 6px 12px; white-space: normal; text-align: left; }
 .temp-input .input:disabled { background: transparent; }
 .temp-input .input { width: 80px; text-align: right; font-size: 20px; font-weight: 700; }
 .table-scroll { overflow-x: auto; background: var(--paper); border-radius: var(--r-md); }
@@ -247,4 +248,3 @@ td.t-out { background: var(--alert-bg); }
   .t-report th, .t-report td { border: 1px solid #999; padding: 4px 6px; font-size: 11px; }
   @page { size: A4 landscape; margin: 12mm; }
 }
-a.chip { text-decoration: none; }
