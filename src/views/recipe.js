@@ -1,5 +1,5 @@
 import { callFunction, catalog as catalogApi, message, recipes as api } from '../lib/api.js';
-import { recipeCosts } from '../lib/costs.js';
+import { lineCost, recipeCosts } from '../lib/costs.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, notice, on, toast, uuid } from '../lib/dom.js';
 import { centsToInput, dayMonthFr, euros, parseEuros, parseNumber, pct } from '../lib/format.js';
@@ -111,10 +111,14 @@ export async function renderRecipe(root, [id]) {
           ${ings.length ? `<div class="list">${ings.map((i) => {
             const it = itemsById.get(i.catalog_item_id);
             const q = qtyLabel(scaleQty(i.qty, m), i.unit);
-            return `<div class="row-between" style="padding:12px 0">
+            const c = lineCost({ ...i, qty: scaleQty(i.qty, m) }, it); // coût HT de la ligne, pour la quantité produite
+            return `<div class="row-between" style="padding:12px 0;align-items:flex-start">
               <span class="stack-8 grow" style="gap:4px"><span class="strong" style="font-size:16px">${esc(i.name)}</span>
               <span class="caption">${it ? esc(`${it.ingredient_name} · ${it.supplier ?? 'Fournisseur ?'} · ${packLabel(it)}`) : 'Aucune référence liée'}</span></span>
-              ${q === null ? `<span class="pill pill-warn">${i.unit === 'pincee' ? 'Pincée · ' : ''}À préciser</span>` : `<span class="strong" style="font-size:16px;white-space:nowrap">${esc(q)}</span>`}
+              <span class="stack-8" style="gap:2px;align-items:flex-end;flex:none">
+                ${q === null ? `<span class="pill pill-warn">${i.unit === 'pincee' ? 'Pincée · ' : ''}À préciser</span>` : `<span class="strong" style="font-size:16px;white-space:nowrap">${esc(q)}</span>`}
+                <span class="caption" style="margin:0;white-space:nowrap">${c.cents === undefined ? 'coût —' : c.cents > 0 && c.cents < 0.5 ? '< 0,01 € HT' : `${esc(euros(Math.round(c.cents)))} HT`}</span>
+              </span>
             </div>`;
           }).join('')}</div>` : '<p class="card empty">Aucun ingrédient.</p>'}
           <div class="stack-8">
