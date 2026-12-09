@@ -3,6 +3,7 @@ import { drafts } from '../lib/drafts.js';
 import { esc, notice, on, toast, uuid } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { confirmSheet } from '../lib/sheet.js';
+import { normalizeName } from '../lib/text.js';
 
 /** Envoie un brouillon au serveur. Même attemptId à chaque reprise : jamais de doublon. */
 export async function saveDraft(draft) {
@@ -14,6 +15,8 @@ export async function saveDraft(draft) {
 
 export async function renderRecipes(root) {
   let list = [];
+  let query = '';
+  let filter = 'all';
   root.innerHTML = `
     <main class="screen">
       <header class="screen-head">
@@ -29,6 +32,10 @@ export async function renderRecipes(root) {
       <section class="stack-8">
         <div class="row-between"><h2 class="label" id="count">Recettes enregistrées</h2><span class="caption">Confirmées par le serveur</span></div>
         <div id="drafts" class="stack"></div>
+        <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Nom de recette ou ingrédient" aria-label="Rechercher une recette"></label>
+        <div class="chips" role="group" aria-label="Filtre">
+          ${[['all', 'Toutes'], ['online', 'En ligne'], ['offline', 'Hors registre']].map(([k, l]) => `<button type="button" class="chip" data-filter="${k}" aria-pressed="${k === 'all'}">${l}</button>`).join('')}
+        </div>
         <div id="list"></div>
       </section>
     </main>`;
@@ -50,12 +57,18 @@ export async function renderRecipes(root) {
           <button type="button" class="btn btn-sm" style="background:var(--sun-ink);color:#fff;border:0" data-resume="${d.id}">Reprendre</button>
         </div>
       </div>`).join('');
-    root.querySelector('#list').innerHTML = list.length ? `<div class="list">${list.map((r) => `
+    const q = normalizeName(query);
+    const shown = list.filter((r) => (filter === 'all' || (filter === 'online') === Boolean(r.online))
+      && (!q || normalizeName(r.title).includes(q) || (r.recipe_ingredients ?? []).some((i) => normalizeName(i.name).includes(q))));
+    const hit = (r) => (q && !normalizeName(r.title).includes(q) ? (r.recipe_ingredients ?? []).find((i) => normalizeName(i.name).includes(q))?.name : null);
+    root.querySelector('#list').innerHTML = !list.length ? '<p class="card empty">Aucune recette enregistrée pour l’instant.</p>'
+      : !shown.length ? '<p class="card empty">Aucune recette ne correspond.</p>'
+      : `<div class="list">${shown.map((r) => `
       <a class="list-row" href="#/recettes/${r.id}">
         <span class="stack-8" style="gap:4px"><span class="strong" style="font-size:16px">${esc(r.title)}</span>
-        <span class="caption" style="font-size:13px">${r.online ? 'En ligne' : 'Hors registre'} · ${r.yield_parts ? `${String(r.yield_parts).replace('.', ',')} parts` : 'rendement à préciser'}</span></span>
+        <span class="caption" style="font-size:13px">${r.online ? 'En ligne' : 'Hors registre'} · ${r.yield_parts ? `${String(r.yield_parts).replace('.', ',')} parts` : 'rendement à préciser'}${hit(r) ? ` · contient ${esc(hit(r))}` : ''}</span></span>
         <span style="color:var(--ink-soft);display:flex">${icon('next', 20)}</span>
-      </a>`).join('')}</div>` : '<p class="card empty">Aucune recette enregistrée pour l’instant.</p>';
+      </a>`).join('')}</div>`;
   };
 
   const status = (html) => { root.querySelector('#create-status').innerHTML = html; };
@@ -103,6 +116,8 @@ export async function renderRecipes(root) {
 
   const offs = [
     on(root, 'click', '[data-action=create]', (e, b) => create(b)),
+    on(root, 'input', '#q', (e, el) => { query = el.value; draw(); }),
+    on(root, 'click', '[data-filter]', (e, b) => { filter = b.dataset.filter; root.querySelectorAll('[data-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); }),
     on(root, 'click', '[data-resume]', async (e, b) => {
       const d = drafts.get(b.dataset.resume);
       if (!d) return;
