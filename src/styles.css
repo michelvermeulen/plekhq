@@ -282,3 +282,5 @@ details[open] > .disclosure::after { content: "Masquer"; }
 .viewer-stage.is-zoom img { max-width: none; max-height: none; width: 220%; }
 .viewer-nav { display: flex; justify-content: center; gap: 24px; padding: 8px; }
 .viewer-hint { margin: 0; padding: 4px 12px 12px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, .7); }
+.link-btn { all: unset; color: var(--forest); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.link-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }

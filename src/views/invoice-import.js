@@ -7,6 +7,7 @@ import { icon } from '../lib/icons.js';
 import { basePriceCents, baseLabel, buildProposals, resolveInvoiceSupplier } from '../lib/invoice.js';
 import { supplierSuggestions } from '../lib/shopping.js';
 import { openSheet } from '../lib/sheet.js';
+import { normalizeName, supplierKey } from '../lib/text.js';
 import { PACK_UNITS, unitLabel } from '../lib/units.js';
 import { packLabel } from './catalog.js';
 
@@ -136,6 +137,15 @@ export function openInvoiceImport(items, suppliers, onDone) {
           <button type="button" class="icon-btn danger" style="background:var(--paper)" data-drop="${i}" aria-label="Ne pas reprendre « ${esc(l.label)} »">${icon('trash', 18)}</button>
         </div>
         ${warn ? `<div class="chips" style="gap:6px">${warn}</div>` : ''}
+        <div class="stack-8">
+          <label class="field" for="ref-${i}">${c.kind === 'update' ? 'Référence du catalogue mise à jour' : 'Associer à une référence existante (facultatif)'}</label>
+          <input class="input" id="ref-${i}" data-ref="${i}" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off"
+            value="${c.kind === 'update' ? esc(c.target.ingredient_name) : ''}" placeholder="Rechercher une référence…">
+          <div data-ref-list="${i}"></div>
+          ${c.kind === 'update'
+            ? `<span class="caption" style="margin:0">${esc(c.target.supplier ?? 'Fournisseur ?')} · actuellement ${esc(packLabel(c.target))} · <button type="button" class="link-btn" data-new="${i}">Créer une nouvelle référence à la place</button></span>`
+            : '<span class="caption" style="margin:0">Sinon, une nouvelle référence est créée avec les champs ci-dessous.</span>'}
+        </div>
         ${c.kind === 'create' ? `<label class="field">Ingrédient<input class="input ${w('name')}" data-f="name" value="${esc(c.form.name)}"></label>` : ''}
         <div class="grid-2">
           <label class="field">Conditionnement<input class="input ${w('pack_qty')}" data-f="pack_qty" inputmode="decimal" value="${esc(c.form.pack_qty)}" placeholder="Ex. 6"></label>
@@ -146,6 +156,33 @@ export function openInvoiceImport(items, suppliers, onDone) {
         ${c.otherSupplier && c.kind === 'create' ? `<p class="caption" style="margin:0">Existe aussi chez ${esc(c.otherSupplier.supplier ?? 'un autre fournisseur')} : cette fiche crée la référence chez ${esc(supplier.name || 'ce fournisseur')}.</p>` : ''}
         <p class="caption" data-cmp style="margin:0;line-height:20px">${compareHtml(c)}</p>
       </article>`;
+  };
+
+  const refSuggestions = (typed) => {
+    const q = normalizeName(typed);
+    const sk = supplierKey(supplier?.name ?? '');
+    const same = (it) => (supplier?.id ? it.supplier_id === supplier.id : sk && supplierKey(it.supplier) === sk);
+    return items
+      .filter((it) => !q || normalizeName(it.ingredient_name).includes(q) || normalizeName(it.purchase_notes ?? '').includes(q))
+      .sort((a, b) => Number(same(b)) - Number(same(a)) || a.ingredient_name.localeCompare(b.ingredient_name, 'fr'))
+      .slice(0, 8)
+      .map((it) => ({ it, html: `<span>${esc(it.ingredient_name)}</span><span class="caption" style="margin:0">${esc(it.supplier ?? '—')} · ${esc(packLabel(it))}${it.price_ht_cents !== null && it.price_ht_cents !== undefined ? ` · ${esc(priceEuros(it.price_ht_cents))}` : ''}</span>` }));
+  };
+  /** Associe une ligne de facture à une autre référence : le conditionnement et le prix de la facture restent proposés. */
+  const linkTo = (c, it) => {
+    c.target = it;
+    c.kind = 'update';
+    c.otherSupplier = null;
+    c.warnings = c.warnings.filter((w) => w !== 'Unité différente de la référence');
+    c.form.name = it.ingredient_name;
+    if (!c.form.pack_unit) c.form.pack_unit = it.pack_unit ?? '';
+    if (!c.form.pack_qty && it.pack_qty) c.form.pack_qty = qtyInput(it.pack_qty);
+  };
+  const bindRefs = () => {
+    review.querySelectorAll('[data-ref]').forEach((input) => {
+      const c = cards[Number(input.dataset.ref)];
+      combo(input, review.querySelector(`[data-ref-list="${input.dataset.ref}"]`), refSuggestions, (x) => { linkTo(c, x.it); draw(); });
+    });
   };
 
   const draw = () => {
@@ -162,6 +199,7 @@ export function openInvoiceImport(items, suppliers, onDone) {
         <div class="list" style="padding:0">${dropped.map(([c, i]) => `
           <div class="row-between" style="padding:8px 0;gap:8px"><span class="stack-8" style="gap:2px;min-width:0"><span style="font-size:14px">${esc(c.line.label)}</span>${c.reason ? `<span class="caption" style="margin:0">${esc(c.reason)}</span>` : ''}</span>
           <button type="button" class="chip" data-keep="${i}">Reprendre</button></div>`).join('')}</div></details>` : ''}`;
+    bindRefs();
     syncButton();
   };
 
@@ -183,6 +221,14 @@ export function openInvoiceImport(items, suppliers, onDone) {
   review.addEventListener('input', onField);
   review.addEventListener('change', onField);
   review.addEventListener('click', (e) => {
+    const nw = e.target.closest('[data-new]');
+    if (nw) {
+      const c = cards[Number(nw.dataset.new)];
+      c.target = null; c.kind = 'create'; c.form.name = c.line.clean_name;
+      draw();
+      review.querySelector(`[data-card="${nw.dataset.new}"] [data-f="name"]`)?.focus();
+      return;
+    }
     const drop = e.target.closest('[data-drop]');
     if (drop) { cards[Number(drop.dataset.drop)].kept = false; draw(); return; }
     const keep = e.target.closest('[data-keep]');
