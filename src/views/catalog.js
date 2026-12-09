@@ -18,6 +18,8 @@ export async function renderCatalog(root) {
   let suppliers = [];
   let query = '';
   let filter = 'all'; // all | price | allergens
+  const PAGE = 25;
+  let limit = PAGE; // références affichées ; « Afficher plus » en ajoute 25
 
   root.innerHTML = `
     <main class="screen">
@@ -57,6 +59,11 @@ export async function renderCatalog(root) {
     const shown = items.filter((i) => (filter !== 'price' || i.price_ht_cents === null)
       && (filter !== 'allergens' || !i.allergens_verified)
       && (!q || normalizeName(`${i.ingredient_name} ${i.supplier ?? ''}`).includes(q)));
+    const total = shown.length;
+    const more = total > limit
+      ? `<button type="button" class="btn" data-action="more" style="margin-top:12px;width:100%">Afficher plus (${total - limit} autre${total - limit > 1 ? 's' : ''})</button>`
+      : '';
+    shown.splice(limit);
 
     if (filter === 'allergens') {
       root.querySelector('#rows').innerHTML = shown.length ? `
@@ -72,7 +79,7 @@ export async function renderCatalog(root) {
             </button>
             <button type="button" class="btn btn-sm" style="flex:none;border-color:var(--sage-ink);color:var(--sage-ink)" data-verify="${i.id}" aria-label="Marquer ${esc(i.ingredient_name)} comme vérifié">${icon('tick', 18, 2.4)}Vérifié</button>
           </div>`;
-        }).join('')}</div>`
+        }).join('')}</div>${more}`
         : `<p class="card empty">${toVerify ? 'Aucune référence ne correspond.' : 'Toutes les références sont vérifiées.'}</p>`;
       return;
     }
@@ -82,7 +89,7 @@ export async function renderCatalog(root) {
         <span class="row-between"><span class="strong" style="font-size:16px">${esc(i.ingredient_name)}</span>
           ${i.price_ht_cents === null ? '<span class="pill pill-warn">À renseigner</span>' : `<span class="strong" style="font-size:15px">${esc(priceEuros(i.price_ht_cents))} HT</span>`}</span>
         <span class="row-between caption" style="font-size:13px"><span>${esc(i.supplier ?? 'Fournisseur ?')}</span><span>${esc(packLabel(i))}</span></span>
-      </button>`).join('')}</div>`
+      </button>`).join('')}</div>${more}`
       : `<p class="card empty">${items.length ? 'Aucune référence ne correspond.' : 'Le catalogue est vide. Ajoutez une référence ou importez une facture.'}</p>`;
   };
 
@@ -96,7 +103,8 @@ export async function renderCatalog(root) {
   const offs = [
     on(root, 'click', '[data-action=new]', () => openItem()),
     on(root, 'click', '[data-item]', (e, b) => openItem(items.find((i) => i.id === b.dataset.item))),
-    on(root, 'click', '[data-filter]', (e, b) => { filter = b.dataset.filter; draw(); }),
+    on(root, 'click', '[data-filter]', (e, b) => { filter = b.dataset.filter; limit = PAGE; draw(); }),
+    on(root, 'click', '[data-action=more]', () => { limit += PAGE; draw(); }),
     on(root, 'click', '[data-verify]', async (e, b) => {
       const item = items.find((i) => i.id === b.dataset.verify);
       b.disabled = true;
@@ -109,7 +117,7 @@ export async function renderCatalog(root) {
         toast(`${item.ingredient_name} : allergènes vérifiés`);
       } catch (err) { b.disabled = false; toast(message(err)); }
     }),
-    on(root, 'input', '#q', (e, input) => { query = input.value; draw(); }),
+    on(root, 'input', '#q', (e, input) => { query = input.value; limit = PAGE; draw(); }),
     on(root, 'click', '[data-action=invoice]', () => openInvoiceImport(items, suppliers, load)),
   ];
   await load();
