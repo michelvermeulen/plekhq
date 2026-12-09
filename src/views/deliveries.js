@@ -6,6 +6,7 @@ import { CATEGORIES, keepUntil, matchDelivery, STATUS } from '../lib/deliveries.
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { blobToBase64, compressImage, formatBytes } from '../lib/images.js';
 import { icon } from '../lib/icons.js';
+import { openViewer } from '../lib/viewer.js';
 import { resolveInvoiceSupplier } from '../lib/invoice.js';
 import { supplierSuggestions } from '../lib/shopping.js';
 import { confirmSheet } from '../lib/sheet.js';
@@ -31,7 +32,11 @@ export async function renderDeliveries(root) {
   let byId = new Map();
   let query = '';
   let supplierFilter = '';
+  let from = '';
+  let to = '';
+  let blUrls = new Map(); // chemin → lien signé (1 h)
   const today = todayParis();
+  const blPhotos = (d) => d.photos.filter((p) => p.kind === 'bl').sort((a, b) => a.created_at.localeCompare(b.created_at));
 
   root.innerHTML = `
     <main class="screen">
@@ -47,6 +52,13 @@ export async function renderDeliveries(root) {
       <div class="stack">
         <label class="search">${icon('search', 18)}<input type="search" id="q" placeholder="Produit, n° de lot ou fournisseur" aria-label="Rechercher une livraison"></label>
         <label class="field">Fournisseur<select class="select" id="sup"><option value="">Tous les fournisseurs</option></select></label>
+        <div class="grid-2">
+          <label class="field">Du<input class="input" type="date" id="from" max="${today}"></label>
+          <label class="field">Au<input class="input" type="date" id="to" max="${today}"></label>
+        </div>
+        <div class="chips" role="group" aria-label="Période">
+          ${[['7', '7 jours'], ['30', '30 jours'], ['90', '3 mois'], ['', 'Tout']].map(([n, l]) => `<button type="button" class="chip" data-period="${n}" aria-pressed="${n === ''}">${l}</button>`).join('')}
+        </div>
       </div>
       <div id="list" class="stack" style="gap:24px"><p class="muted">Chargement…</p></div>
       <section class="card stack" id="storage"></section>
@@ -55,7 +67,8 @@ export async function renderDeliveries(root) {
   const nameOf = (d) => byId.get(d.supplier_id)?.name ?? 'Fournisseur non indiqué';
 
   const draw = () => {
-    const shown = list.filter((d) => (!supplierFilter || d.supplier_id === supplierFilter) && matchDelivery(d, query, nameOf(d)));
+    const shown = list.filter((d) => (!supplierFilter || d.supplier_id === supplierFilter)
+      && (!from || d.received_on >= from) && (!to || d.received_on <= to) && matchDelivery(d, query, nameOf(d)));
     root.querySelector('#count').textContent = `${list.length} livraison${list.length > 1 ? 's' : ''} archivée${list.length > 1 ? 's' : ''}`;
     const groups = new Map();
     for (const d of shown) { if (!groups.has(d.received_on)) groups.set(d.received_on, []); groups.get(d.received_on).push(d); }
@@ -68,14 +81,17 @@ export async function renderDeliveries(root) {
           <div class="list card" style="padding:0 16px">${ds.map((d) => {
             const [label, cls] = STATUS[d.status];
             const hits = q ? d.lots.filter((l) => `${l.product} ${l.lot ?? ''}`.toLowerCase().includes(q)) : [];
-            return `<a href="#/livraisons/${d.id}" class="row" style="padding:14px 0;gap:12px;text-decoration:none;color:inherit;align-items:flex-start">
-              <span class="stack-8 grow" style="gap:4px;min-width:0">
-                <strong style="font-size:16px">${esc(nameOf(d))}</strong>
-                <span class="caption" style="margin:0">${d.lots.length} produit${d.lots.length > 1 ? 's' : ''} · ${d.photos.length} photo${d.photos.length > 1 ? 's' : ''} · à garder jusqu’au ${esc(dateFr(d.keep_until, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>
+            const bl = blPhotos(d);
+            const thumb = bl.length && blUrls.get(bl[0].path);
+            return `<div class="row" style="padding:14px 0;gap:12px;align-items:flex-start">
+              ${bl.length ? `<button type="button" class="bl-thumb" data-view="${d.id}" aria-label="Voir le bon de livraison${bl.length > 1 ? ` (${bl.length} pages)` : ''}">
+                ${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : icon('box', 22)}${bl.length > 1 ? `<span class="bl-pages">${bl.length}</span>` : ''}</button>` : ''}
+              <a href="#/livraisons/${d.id}" class="stack-8 grow" style="gap:4px;min-width:0;text-decoration:none;color:inherit">
+                <span class="row-between" style="gap:8px;align-items:flex-start"><strong style="font-size:16px">${esc(nameOf(d))}</strong>${d.status === 'accepted' ? '' : `<span class="pill ${cls}" style="flex:none">${label}</span>`}</span>
+                <span class="caption" style="margin:0">${d.lots.length ? `${d.lots.length} produit${d.lots.length > 1 ? 's' : ''} · ` : ''}à garder jusqu’au ${esc(dateFr(d.keep_until, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>
                 ${hits.length ? `<span class="caption" style="margin:0;color:var(--ink)">${hits.slice(0, 3).map((l) => `${esc(l.product)}${l.lot ? ` · lot ${esc(l.lot)}` : ''}`).join(' — ')}</span>` : ''}
-              </span>
-              ${d.status === 'accepted' ? '' : `<span class="pill ${cls}" style="flex:none">${label}</span>`}
-            </a>`;
+              </a>
+            </div>`;
           }).join('')}</div>
         </section>`).join('');
     drawStorage();
@@ -100,6 +116,7 @@ export async function renderDeliveries(root) {
   const load = async () => {
     [list, suppliers] = await Promise.all([api.list(), suppliersApi.list()]);
     byId = new Map(suppliers.map((s) => [s.id, s]));
+    blUrls = await api.signedUrls(list.flatMap((d) => blPhotos(d).map((p) => p.path))).catch(() => new Map());
     const used = new Set(list.map((d) => d.supplier_id).filter(Boolean));
     root.querySelector('#sup').innerHTML = '<option value="">Tous les fournisseurs</option>'
       + suppliers.filter((s) => used.has(s.id)).map((s) => `<option value="${s.id}" ${s.id === supplierFilter ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
@@ -125,6 +142,23 @@ export async function renderDeliveries(root) {
   const offs = [
     on(root, 'input', '#q', (e, el) => { query = el.value; draw(); }),
     on(root, 'change', '#sup', (e, el) => { supplierFilter = el.value; draw(); }),
+    on(root, 'change', '#from, #to', () => {
+      from = root.querySelector('#from').value; to = root.querySelector('#to').value;
+      root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-pressed', String(!from && !to && b.dataset.period === '')));
+      draw();
+    }),
+    on(root, 'click', '[data-period]', (e, b) => {
+      const n = b.dataset.period;
+      from = n ? new Date(Date.parse(`${today}T12:00:00Z`) - (Number(n) - 1) * 864e5).toISOString().slice(0, 10) : '';
+      to = '';
+      root.querySelector('#from').value = from; root.querySelector('#to').value = '';
+      root.querySelectorAll('[data-period]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      draw();
+    }),
+    on(root, 'click', '[data-view]', (e, b) => {
+      const d = list.find((x) => x.id === b.dataset.view);
+      openViewer(blPhotos(d).map((p) => blUrls.get(p.path)).filter(Boolean), { title: `${nameOf(d)} · ${dateFr(d.received_on, { day: 'numeric', month: 'long' })}` });
+    }),
     on(root, 'click', '[data-action=purge]', () => purge()),
   ];
   await load();
@@ -215,7 +249,7 @@ export async function renderDelivery(root, params = []) {
       <div class="stack-8">
         <div class="row-between"><strong>${title}</strong><span class="caption" style="margin:0">${all.length} photo${all.length > 1 ? 's' : ''}</span></div>
         <div class="thumbs">
-          ${all.map((p) => `<div class="thumb">${p.src ? `<img src="${esc(p.src)}" alt="">` : ''}<button type="button" class="thumb-x" data-photo-x="${p.key}" aria-label="Retirer la photo">${icon('close', 14, 2.6)}</button></div>`).join('')}
+          ${all.map((p, n) => `<div class="thumb">${p.src ? `<button type="button" class="thumb-open" data-open="${kind}:${n}" aria-label="Voir la photo en grand"><img src="${esc(p.src)}" alt=""></button>` : ''}<button type="button" class="thumb-x" data-photo-x="${p.key}" aria-label="Retirer la photo">${icon('close', 14, 2.6)}</button></div>`).join('')}
           <label class="thumb thumb-add">${icon('camera', 22)}<span>Ajouter</span>
             <input type="file" accept="image/*" capture="environment" multiple data-add="${kind}" class="sr-only"></label>
         </div>
@@ -284,6 +318,11 @@ export async function renderDelivery(root, params = []) {
       }
       drawPhotos();
       if (kind === 'bl' && files.length) readWithAi('bl'); // lecture automatique du bon
+    }),
+    on(root, 'click', '[data-open]', (e, b) => {
+      const [kind, n] = b.dataset.open.split(':');
+      const srcs = [...state.photos.filter((p) => p.kind === kind).map((p) => urls.get(p.path)), ...state.pending.filter((p) => p.kind === kind).map((p) => p.url)].filter(Boolean);
+      openViewer(srcs, { start: Number(n), title: kind === 'bl' ? 'Bon de livraison' : 'Étiquette' });
     }),
     on(root, 'click', '[data-photo-x]', (e, b) => {
       const [t, key] = b.dataset.photoX.split(':');

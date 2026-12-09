@@ -169,7 +169,7 @@ export const temps = {
 const BUCKET = 'deliveries';
 export const deliveries = {
   list: async () => check(await supabase.from('deliveries')
-    .select('*, lots:delivery_lots(id, product, lot, date_type, date, category), photos:delivery_photos(id, kind, size_bytes)')
+    .select('*, lots:delivery_lots(id, product, lot, date_type, date, category), photos:delivery_photos(id, kind, size_bytes, path, created_at)')
     .order('received_on', { ascending: false }).order('created_at', { ascending: false }).limit(2000)),
   get: async (id) => check(await supabase.from('deliveries')
     .select('*, lots:delivery_lots(*), photos:delivery_photos(*)').eq('id', id).single()),
