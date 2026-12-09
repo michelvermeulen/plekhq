@@ -4,6 +4,7 @@ import { iso, monthDays, todayParis } from '../lib/calendar.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import { addAction, checkEntry, daySummary, defaultSlot, fmtTemp, isOut, parseTemp, QUICK_ACTIONS, rangeLabel, SLOTS } from '../lib/temps.js';
+import { hygieneSwitch } from './deliveries.js';
 import { tasksSwitch } from './shopping.js';
 
 const INITIALS_KEY = 'plekhq.initials';
@@ -31,6 +32,7 @@ export async function renderTemps(root) {
         </div>
       </header>
       ${tasksSwitch('temps')}
+      ${hygieneSwitch('temps')}
       <div class="chips" role="group" aria-label="Créneau" id="slots"></div>
       <form id="temp-form" class="stack" novalidate autocomplete="off">
         <div id="rows" class="stack"><p class="muted">Chargement…</p></div>

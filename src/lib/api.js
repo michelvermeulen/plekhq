@@ -41,6 +41,8 @@ export const MESSAGES = {
   unreadable_file: 'OpenAI n’a pas pu lire ce fichier. Essayez un PDF ou une photo plus nette.',
   not_an_invoice: 'Ce document ne ressemble pas à une facture.',
   readings_action_when_out: 'Température hors plage : indiquez l’action corrective.',
+  upload_failed: 'Envoi de la photo impossible. Vérifiez la connexion et réessayez.',
+  deliveries_reason: 'Indiquez le motif du refus ou des réserves.',
   invalid_ideas: 'L’IA n’a pas donné d’idées exploitables. Réessayez.',
 };
 export function message(err) {
@@ -161,6 +163,54 @@ export const temps = {
   /** Enregistre (ou corrige, le jour même) des relevés ; la plage est recopiée par la base. */
   save: async (rows) => check(await supabase.from('temperature_readings')
     .upsert(rows.map((r) => ({ ...r, min_c: 0, max_c: 0 })), { onConflict: 'fridge_id,day,slot' }).select()),
+};
+
+// ——— Livraisons (BL, étiquettes, lots) ———
+const BUCKET = 'deliveries';
+export const deliveries = {
+  list: async () => check(await supabase.from('deliveries')
+    .select('*, lots:delivery_lots(id, product, lot, date_type, date, category), photos:delivery_photos(id, kind, size_bytes)')
+    .order('received_on', { ascending: false }).order('created_at', { ascending: false }).limit(2000)),
+  get: async (id) => check(await supabase.from('deliveries')
+    .select('*, lots:delivery_lots(*), photos:delivery_photos(*)').eq('id', id).single()),
+  /** Enregistre la fiche et remplace ses lots. */
+  async save(id, fields, lots) {
+    const row = id
+      ? check(await supabase.from('deliveries').update(fields).eq('id', id).select().single())
+      : check(await supabase.from('deliveries').insert(fields).select().single());
+    check(await supabase.from('delivery_lots').delete().eq('delivery_id', row.id));
+    if (lots.length) check(await supabase.from('delivery_lots').insert(lots.map((l) => ({ ...l, delivery_id: row.id }))));
+    return row;
+  },
+  async addPhoto(deliveryId, blob, kind) {
+    const path = `${deliveryId}/${crypto.randomUUID()}.jpg`;
+    const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw new ApiError('upload_failed');
+    return check(await supabase.from('delivery_photos').insert({ delivery_id: deliveryId, path, kind, size_bytes: blob.size }).select().single());
+  },
+  async removePhotos(photos) {
+    if (!photos.length) return;
+    await supabase.storage.from(BUCKET).remove(photos.map((p) => p.path));
+    check(await supabase.from('delivery_photos').delete().in('id', photos.map((p) => p.id)));
+  },
+  async signedUrls(paths) {
+    if (!paths.length) return new Map();
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
+    if (error) throw new ApiError('service_unavailable');
+    return new Map(data.filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+  },
+  /** Supprime des livraisons (photos comprises). La base refuse celles encore sous obligation de conservation. */
+  async remove(list) {
+    const ids = list.map((d) => d.id);
+    if (!ids.length) return 0;
+    const photos = check(await supabase.from('delivery_photos').select('path').in('delivery_id', ids));
+    const deleted = check(await supabase.from('deliveries').delete().in('id', ids).select('id'));
+    const gone = new Set(deleted.map((d) => d.id));
+    const paths = photos.filter((p) => gone.has(p.path.split('/')[0])).map((p) => p.path);
+    for (let i = 0; i < paths.length; i += 100) await supabase.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+    return deleted.length;
+  },
+  read: (images) => callFunction('read-delivery', { images }),
 };
 
 // ——— Panneau de comptoir ———

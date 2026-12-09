@@ -286,3 +286,20 @@ describe('relevés : NA et actions rapides', () => {
     expect(addAction('Thermostat réglé', 'thermostat réglé')).toBe('Thermostat réglé');
   });
 });
+
+import { keepUntil, matchDelivery } from '../src/lib/deliveries.js';
+describe('livraisons : conservation et recherche', () => {
+  it('même calcul que la base', () => {
+    expect(keepUntil('2026-12-09', 'frais')).toBe('2027-06-09');
+    expect(keepUntil('2026-12-09', null)).toBe('2031-12-09');
+    expect(keepUntil('2026-12-09', null, [{ product: 'Crème', category: 'frais', date: '2026-12-20' }])).toBe('2027-06-20');
+    expect(keepUntil('2026-12-09', null, [{ product: 'Crème', category: 'frais', date: '2026-12-20' }, { product: 'Sucre', category: 'longue', date: '2028-06-01' }])).toBe('2031-12-09');
+    expect(keepUntil('2026-12-09', null, [{ product: 'Conserve', category: 'longue', date: '2033-01-01' }])).toBe('2033-07-01');
+    expect(keepUntil('2025-12-16', 'frais')).toBe('2026-06-16');
+    expect(keepUntil('2026-08-31', 'frais')).toBe('2027-02-28');
+  });
+  it('recherche par lot, produit ou fournisseur', () => {
+    const d = { lots: [{ product: 'Crème liquide', lot: 'L2345B' }] };
+    expect([matchDelivery(d, 'l2345', 'Metro'), matchDelivery(d, 'creme', 'Metro'), matchDelivery(d, 'métro', 'Metro'), matchDelivery(d, 'beurre', 'Metro')]).toEqual([true, true, true, false]);
+  });
+});

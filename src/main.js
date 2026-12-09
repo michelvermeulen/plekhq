@@ -8,6 +8,7 @@ import { renderHome } from './views/home.js';
 import { renderTasks } from './views/tasks.js';
 import { renderShopping } from './views/shopping.js';
 import { renderTemps, renderTempsReport } from './views/temps.js';
+import { renderDeliveries, renderDelivery } from './views/deliveries.js';
 import { renderCompta } from './views/compta.js';
 import { renderRecipes } from './views/recipes.js';
 import { renderRecipe } from './views/recipe.js';
@@ -27,6 +28,8 @@ const ROUTES = [
   { re: /^\/taches$/, tab: 'tasks', view: renderTasks },
   { re: /^\/courses$/, tab: 'tasks', view: renderShopping },
   { re: /^\/releves$/, tab: 'tasks', view: renderTemps },
+  { re: /^\/livraisons$/, tab: 'tasks', view: renderDeliveries },
+  { re: /^\/livraisons\/(nouvelle|[0-9a-f-]{36})$/, tab: 'tasks', view: renderDelivery },
   { re: /^\/releves\/rapport\/(\d{4})-(\d{2})$/, tab: 'tasks', view: renderTempsReport, noTabs: true },
   { re: /^\/compta(?:\/(\d{4})-(\d{2}))?$/, tab: 'compta', view: renderCompta },
   { re: /^\/recettes$/, tab: 'recipes', view: renderRecipes },

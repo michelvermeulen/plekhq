@@ -10,6 +10,8 @@ const P = {
   cart: '<path d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M3 3h2.2l.8 3m0 0h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7zM9.5 20h.01M17 20h.01"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="3" fill="currentColor" fill-opacity=".2" stroke="none"/><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   thermo: '<path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0zM12 10v6.5"/><circle cx="12" cy="17.2" r="1.4" fill="currentColor"/>',
+  box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>',
+  camera: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
