@@ -256,3 +256,9 @@ td.t-out { background: var(--alert-bg); }
 .thumb-x { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border-radius: 999px; border: 0; background: rgba(28, 38, 32, .75); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .thumb-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 2px dashed var(--control); background: var(--paper); color: var(--ink-soft); font-size: 13px; font-weight: 700; cursor: pointer; }
 .thumb-add:focus-within { border-color: var(--forest); }
+.scan-btn { display: flex; align-items: center; gap: 16px; padding: 20px; border-radius: var(--r-lg); border: 2px dashed var(--forest); background: var(--sage); color: var(--sage-ink); cursor: pointer; font-size: 16px; }
+.scan-btn:focus-within { outline: 3px solid rgba(31, 81, 53, .3); }
+.disclosure { list-style: none; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 15px; font-weight: 700; }
+.disclosure::-webkit-details-marker { display: none; }
+.disclosure::after { content: "Afficher"; font-size: 14px; font-weight: 700; color: var(--forest); }
+details[open] > .disclosure::after { content: "Masquer"; }
