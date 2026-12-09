@@ -1,8 +1,8 @@
-// Idées du jour pour le panneau de comptoir de plek : une série par jour, gardée en base pour toute l'équipe.
+// Phrases du jour pour l'ardoise du comptoir de plek (une positive, deux drôles) : une série par jour, gardée en base pour toute l'équipe.
 // « regenerate » remplace la série du jour. Les séries des 60 derniers jours servent à éviter les répétitions.
 import { classifyOpenAI, corsHeaders, guard, json, logFailure } from "../_shared/common.ts";
 
-const KINDS = ["phrase", "savais", "fun"];
+const KINDS = ["mood", "fun"];
 const SCHEMA = {
   name: "panneau",
   strict: true,
@@ -19,7 +19,7 @@ const SCHEMA = {
           required: ["kind", "text"],
           properties: {
             kind: { type: "string", enum: KINDS },
-            text: { type: "string", description: "Texte prêt à écrire à la craie, 140 caractères maximum." },
+            text: { type: "string", description: "Une seule phrase courte, prête à écrire à la craie (90 caractères maximum)." },
           },
         },
       },
@@ -27,13 +27,18 @@ const SCHEMA = {
   },
 };
 
-const SYSTEM = `Tu écris chaque jour trois idées pour le panneau à craie posé sur le comptoir de plek, un café à Bailleul (Nord) où l'on vient déjeuner, boire un café et travailler.
-Donne exactement une idée de chaque sorte :
-- "phrase" : une phrase inspirante ou douce, écrite par toi. Jamais une citation, jamais attribuée à quelqu'un.
-- "savais" : un « Le saviez-vous ? » sur le café, la cuisine, la saison, la fête ou les traditions du jour. Uniquement un fait largement documenté dont tu es certain ; pas de chiffre précis ni de date si tu as le moindre doute. Mieux vaut un fait simple et sûr qu'un fait spectaculaire.
-- "fun" : un jeu de mots, une question du jour aux clients ou un petit défi, léger et bienveillant.
-Ton : chaleureux, simple, malin, sans jargon marketing ni superlatifs, sans hashtag ni emoji. Pas d'alcool, de politique, de religion militante ni de moquerie. N'invente aucune offre, aucun prix, aucun produit de plek.
-Chaque texte tient sur un petit tableau : 140 caractères maximum. Sois original : ne reprends ni l'idée ni la formule d'une série précédente.`;
+const SYSTEM = `Tu écris les phrases du jour pour l'ardoise posée sur le comptoir de plek, un coffee shop à Bailleul (Nord) où l'on vient boire un café, déjeuner, goûter une pâtisserie et travailler.
+C'est le style des ardoises de café qu'on voit partout : une phrase courte, lisible de loin, qui fait sourire ou fait du bien.
+Donne exactement 3 phrases :
+- 1 phrase "mood" : positive, inspirante, bonne humeur, douce (ex. d'esprit : « Aujourd'hui, on prend le temps. Le café aussi. »).
+- 2 phrases "fun" : drôles, autour du café, du goûter, des pâtisseries, du lundi ou de la météo du Nord ; jeux de mots, fausses règles, petites vérités du quotidien (ex. d'esprit : « Le café est un fruit, prenez-en au moins 5 par jour :) »).
+Règles :
+- Une phrase, deux au plus, 90 caractères maximum. Simple, naturelle, en français courant.
+- Écrites par toi : jamais une citation, jamais attribuée à quelqu'un. Ne reprends pas les exemples ci-dessus.
+- Pas de fait ni de chiffre présentés comme vrais. Pas d'alcool, de politique, de religion ni de moquerie.
+- Pas de hashtag. Un smiley texte « :) » ou « ;) » est permis de temps en temps, pas d'emoji.
+- N'invente aucune offre, aucun prix, aucun produit de plek.
+- Varie les sujets et les tournures d'un jour à l'autre ; ne reprends ni l'idée ni la formule d'une phrase déjà écrite.`;
 
 function parisToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -44,14 +49,13 @@ const clean = (a: unknown, max = 5) =>
 function validate(x: unknown): { kind: string; text: string }[] | null {
   const ideas = (x as { ideas?: unknown })?.ideas;
   if (!Array.isArray(ideas)) return null;
-  const out: { kind: string; text: string }[] = [];
-  for (const k of KINDS) {
-    const hit = ideas.find((i) => i && typeof i === "object" && (i as Record<string, unknown>).kind === k && typeof (i as Record<string, unknown>).text === "string");
-    const text = hit ? String((hit as Record<string, unknown>).text).trim().replace(/\s+/g, " ") : "";
-    if (!text) return null;
-    out.push({ kind: k, text: text.slice(0, 180) });
-  }
-  return out;
+  const clean = ideas
+    .filter((i) => i && typeof i === "object" && KINDS.includes((i as Record<string, unknown>).kind as string) && typeof (i as Record<string, unknown>).text === "string")
+    .map((i) => ({ kind: (i as Record<string, string>).kind, text: (i as Record<string, string>).text.trim().replace(/\s+/g, " ").slice(0, 140) }))
+    .filter((i) => i.text);
+  if (!clean.some((i) => i.kind === "mood") || !clean.some((i) => i.kind === "fun")) return null;
+  // Bonne humeur d'abord, puis les phrases drôles ; trois au plus.
+  return [...clean.filter((i) => i.kind === "mood").slice(0, 1), ...clean.filter((i) => i.kind === "fun").slice(0, 2)];
 }
 
 Deno.serve(async (req) => {

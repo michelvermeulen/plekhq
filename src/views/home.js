@@ -110,7 +110,7 @@ function feteHtml({ names, feasts }) {
 }
 
 // ——— Panneau de comptoir : trois idées par jour ———
-const KIND_LABELS = { phrase: 'Phrase du jour', savais: 'Le saviez-vous ?', fun: 'Pour sourire' };
+const KIND_LABELS = { mood: 'Bonne humeur', fun: 'Pour sourire', phrase: 'Phrase du jour', savais: 'Le saviez-vous ?' };
 
 async function loadBoard(el, fete, regenerate = false) {
   const headHtml = (busy) => `
@@ -135,7 +135,7 @@ async function loadBoard(el, fete, regenerate = false) {
         <button type="button" class="board-copy" data-board-copy="${n}" aria-label="Copier : ${esc(KIND_LABELS[i.kind] ?? '')}">${icon('copy', 16)}</button>
       </li>`).join('')}
     </ul>
-    <p class="board-note" style="margin:0">Une nouvelle série chaque matin, la même pour toute l’équipe. Vérifiez le « Le saviez-vous ? » avant de l’écrire.</p>`;
+    <p class="board-note" style="margin:0">Trois phrases chaque matin, les mêmes pour toute l’équipe. « Autres » en propose de nouvelles.</p>`;
   bind(el, fete, data.ideas);
 }
 
