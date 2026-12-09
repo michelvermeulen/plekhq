@@ -183,15 +183,11 @@ export async function renderDelivery(root, params = []) {
         </section>
 
         <section class="card stack">
-          <div class="row-between"><h2 class="heading">Produits et lots</h2><button type="button" class="chip" data-action="add-lot">${icon('plus', 16, 2.4)}Ajouter</button></div>
-          <div id="lots" class="stack"></div>
           <div id="kind" class="field"></div>
-          <details class="stack-8" id="labels-box" ${state.photos.some((p) => p.kind === 'label') ? 'open' : ''}>
-            <summary class="disclosure">Étiquettes produits (facultatif)</summary>
-            <div id="label-photos"></div>
-            <button type="button" class="btn" data-action="ai-labels" style="margin-top:8px">${icon('ai', 18)}Lire les étiquettes avec l’IA</button>
-            <div id="ai-msg-labels" style="margin-top:8px"></div>
-          </details>
+          <div class="stack-8">
+            <div class="row-between"><span class="field" style="margin:0">Produits (facultatif)</span><button type="button" class="chip" data-action="add-lot">${icon('plus', 16, 2.4)}Ajouter</button></div>
+            <div id="lots" class="stack-8"></div>
+          </div>
           <p class="notice" style="background:var(--cream);margin:0" id="keep"></p>
         </section>
 
@@ -230,36 +226,31 @@ export async function renderDelivery(root, params = []) {
     const bl = state.photos.some((p) => p.kind === 'bl') || state.pending.some((p) => p.kind === 'bl');
     root.querySelector('#bl-photos').innerHTML = bl
       ? photoGroup('bl', 'Bon de livraison', 'Une photo par page. Ajoutez les pages suivantes au besoin.')
-      : `<label class="scan-btn">${icon('camera', 28)}<span><strong>Scanner le bon de livraison</strong><span class="caption" style="margin:0;display:block">L’IA lit le fournisseur et les produits</span></span>
+      : `<label class="scan-btn">${icon('camera', 28)}<span><strong>Scanner le bon de livraison</strong><span class="caption" style="margin:0;display:block">L’IA lit le fournisseur, la date et les produits</span></span>
           <input type="file" accept="image/*" capture="environment" multiple data-add="bl" class="sr-only"></label>`;
-    root.querySelector('#label-photos').innerHTML = photoGroup('label', 'Photos d’étiquettes', 'N° de lot et date limite lisibles ; pensez aux couvercles (conserves, surgelés, sous-vide).');
   };
 
   // ——— Lots ———
   const lotRow = (l, i) => `
-    <article class="stack" data-lot="${i}" style="background:var(--cream);border-radius:var(--r-md);padding:12px;gap:10px">
-      <div class="row" style="gap:8px;align-items:flex-end">
-        <label class="field grow">Produit<input class="input" data-l="product" value="${esc(l.product ?? '')}" placeholder="Ex. Crème liquide 35 %"></label>
-        <button type="button" class="icon-btn danger" style="background:var(--paper);flex:none" data-del-lot="${i}" aria-label="Retirer ce produit">${icon('trash', 18)}</button>
-      </div>
-      <div class="grid-2">
-        <label class="field">N° de lot<input class="input" data-l="lot" value="${esc(l.lot ?? '')}" placeholder="Facultatif"></label>
-        <label class="field">Date limite<input class="input" type="date" data-l="date" value="${esc(l.date ?? '')}"></label>
-      </div>
-      <div class="grid-2">
-        <label class="field">Type de date<select class="select" data-l="date_type"><option value="">—</option><option value="dlc" ${l.date_type === 'dlc' ? 'selected' : ''}>DLC</option><option value="ddm" ${l.date_type === 'ddm' ? 'selected' : ''}>DDM</option></select></label>
-        <label class="field">Conservation<select class="select" data-l="category">${CATEGORIES.map(([k, t]) => `<option value="${k}" ${(l.category ?? 'frais') === k ? 'selected' : ''}>${k === 'frais' ? 'Frais' : 'Longue'}</option>`).join('')}</select></label>
-      </div>
-    </article>`;
+    <div class="row" data-lot="${i}" style="gap:8px">
+      <input class="input grow" data-l="product" value="${esc(l.product ?? '')}" placeholder="Ex. Beurre doux" aria-label="Produit ${i + 1}">
+      <button type="button" class="icon-btn danger" style="flex:none" data-del-lot="${i}" aria-label="Retirer ${esc(l.product || 'ce produit')}">${icon('trash', 18)}</button>
+    </div>`;
   const drawLots = () => {
-    root.querySelector('#lots').innerHTML = state.lots.length ? state.lots.map(lotRow).join('') : '<p class="muted" style="margin:0;font-size:14px">Aucun produit saisi. Ajoutez-les, ou lisez les photos avec l’IA.</p>';
-    root.querySelector('#kind').innerHTML = state.lots.length ? '' : `Type de produits livrés *
+    root.querySelector('#lots').innerHTML = state.lots.length ? state.lots.map(lotRow).join('') : '<p class="muted" style="margin:0;font-size:14px">Lus sur le bon, ou à ajouter si vous le souhaitez.</p>';
+    root.querySelector('#kind').innerHTML = `Type de produits livrés *
       <div class="chips" role="group" aria-label="Type de produits">${[['frais', 'Frais / périssables'], ['longue', 'Longue conservation'], ['mixte', 'Les deux']].map(([k, l]) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${state.kind === k}">${l}</button>`).join('')}</div>`;
     drawKeep();
   };
+  // La durée suit le type déclaré : frais = 6 mois ; longue conservation ou les deux = 5 ans.
+  // Un lot déjà saisi avec sa date (anciennes fiches) garde sa date.
+  const lotsForSave = () => state.lots.filter((l) => (l.product ?? '').trim()).map((l) => ({
+    product: l.product.trim(), catalog_item_id: l.catalog_item_id ?? null, lot: (l.lot ?? '').trim() || null,
+    date_type: l.date_type || null, date: l.date || null, category: state.kind === 'frais' ? 'frais' : state.kind ? 'longue' : (l.category || 'longue'),
+  }));
   const drawKeep = () => {
-    const k = keepUntil(state.received_on, state.kind || null, state.lots);
-    root.querySelector('#keep').innerHTML = `${icon('calendar', 18)}<span>À conserver jusqu’au <strong>${esc(dateFr(k))}</strong>${!state.lots.length && !state.kind ? ' (5 ans par défaut tant que le type n’est pas précisé)' : ''}.</span>`;
+    const k = keepUntil(state.received_on, state.kind || null, lotsForSave());
+    root.querySelector('#keep').innerHTML = `${icon('calendar', 18)}<span>Bon à conserver jusqu’au <strong>${esc(dateFr(k))}</strong>${state.kind ? '' : ' (5 ans tant que le type n’est pas précisé)'}.</span>`;
   };
 
   // ——— Fournisseur ———
@@ -301,12 +292,11 @@ export async function renderDelivery(root, params = []) {
       drawPhotos();
     }),
     on(root, 'click', '[data-kind]', (e, b) => { state.kind = b.dataset.kind; drawLots(); }),
-    on(root, 'click', '[data-action=add-lot]', () => { state.lots.push({ product: '', category: 'frais' }); drawLots(); root.querySelector(`[data-lot="${state.lots.length - 1}"] [data-l="product"]`)?.focus(); }),
+    on(root, 'click', '[data-action=add-lot]', () => { state.lots.push({ product: '' }); drawLots(); root.querySelector(`[data-lot="${state.lots.length - 1}"] [data-l="product"]`)?.focus(); }),
     on(root, 'click', '[data-del-lot]', (e, b) => { state.lots.splice(Number(b.dataset.delLot), 1); drawLots(); }),
     on(root, 'input', '[data-l]', (e, el) => { state.lots[Number(el.closest('[data-lot]').dataset.lot)][el.dataset.l] = el.value; el.classList.remove('warn'); if (el.dataset.l !== 'product' && el.dataset.l !== 'lot') drawKeep(); }),
     on(root, 'change', 'select[data-l], input[type=date][data-l]', (e, el) => { state.lots[Number(el.closest('[data-lot]').dataset.lot)][el.dataset.l] = el.value; drawKeep(); }),
     on(root, 'change', '[name=received_on]', (e, el) => { state.received_on = el.value || today; drawKeep(); }),
-    on(root, 'click', '[data-action=ai-labels]', () => readWithAi('label')),
     on(root, 'click', '[data-action=today]', () => { state.received_on = today; form.received_on.value = today; drawKeep(); }),
     on(root, 'click', '[data-action=delete]', () => remove()),
   ];
@@ -330,7 +320,11 @@ export async function renderDelivery(root, params = []) {
       if (r.delivery_date && r.delivery_date <= today && r.delivery_date >= weekAgo) { state.received_on = r.delivery_date; form.received_on.value = r.delivery_date; }
       const known = new Set(state.lots.map((l) => `${(l.product ?? '').toLowerCase()}|${(l.lot ?? '').toLowerCase()}`));
       const added = r.lots.filter((l) => !known.has(`${l.product.toLowerCase()}|${(l.lot ?? '').toLowerCase()}`));
-      state.lots = [...state.lots.filter((l) => (l.product ?? '').trim()), ...added];
+      state.lots = [...state.lots.filter((l) => (l.product ?? '').trim()), ...added.map((l) => ({ product: l.product, catalog_item_id: l.catalog_item_id }))];
+      if (!state.kind && r.lots.length) {
+        const cats = new Set(r.lots.map((l) => l.category));
+        state.kind = cats.size > 1 ? 'mixte' : cats.has('frais') ? 'frais' : 'longue';
+      }
       drawLots();
       const who = state.supplier.name ? `Fournisseur : ${state.supplier.name}. ` : 'Fournisseur non lu : saisissez-le. ';
       msg.innerHTML = notice(added.length || state.supplier.name ? 'ok' : 'warn', `${who}${added.length
@@ -357,11 +351,9 @@ export async function renderDelivery(root, params = []) {
     msg.innerHTML = '';
     state.initials = form.initials.value.trim();
     state.notes = form.notes.value.trim();
-    const lots = state.lots.filter((l) => (l.product ?? '').trim() || (l.lot ?? '').trim());
     const problems = [];
     if (!supInput.value.trim()) { supInput.classList.add('warn'); problems.push('le fournisseur'); }
-    lots.forEach((l, i) => { if (!(l.product ?? '').trim()) { root.querySelector(`[data-lot="${state.lots.indexOf(l)}"] [data-l="product"]`)?.classList.add('warn'); if (!problems.includes('le nom des produits')) problems.push('le nom des produits'); } });
-    if (!lots.length && !state.kind) problems.push('le type de produits (ou au moins un produit)');
+    if (!state.kind) problems.push('le type de produits livrés');
     if (!state.photos.length && !state.pending.length) problems.push('la photo du bon de livraison');
     if (problems.length) { msg.innerHTML = notice('alert', `À compléter : ${problems.join(', ')}.`); msg.scrollIntoView({ block: 'center' }); return; }
 
@@ -374,7 +366,7 @@ export async function renderDelivery(root, params = []) {
       const row = await api.save(id, {
         supplier_id: state.supplier.id, received_on: state.received_on, kind: state.kind || null,
         initials: state.initials || null, notes: state.notes || null,
-      }, lots.map((l) => ({ product: l.product.trim(), catalog_item_id: l.catalog_item_id ?? null, lot: (l.lot ?? '').trim() || null, date_type: l.date_type || null, date: l.date || null, category: l.category || 'frais' })));
+      }, lotsForSave());
       id = row.id; // un nouvel essai met à jour cette fiche au lieu d'en créer une seconde
       const total = state.pending.length;
       let sent = 0;
