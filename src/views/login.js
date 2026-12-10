@@ -1,13 +1,17 @@
 import { supabase } from '../lib/api.js';
 import { esc, notice } from '../lib/dom.js';
+import { wordmark } from '../lib/brand.js';
 
 export function renderLogin(root) {
   let mode = 'signin';
   const draw = (msg = '') => {
     root.innerHTML = `
       <main class="login">
+        <div class="login-brand">
+          <h1>${wordmark(64)}</h1>
+          <p class="display" style="font-size:30px;margin:0">Les coûts, l’hygiène et les tâches du café, <span class="hl">au même endroit</span></p>
+        </div>
         <form class="card" novalidate>
-          <h1 class="title">Plek HQ</h1>
           <p class="muted" style="margin:0">${mode === 'signin' ? 'Connectez-vous pour accéder à l’app.' : 'Créez le compte de l’équipe. Il devra ensuite être autorisé.'}</p>
           <label class="field">E-mail<input class="input" type="email" name="email" autocomplete="username" required></label>
           <label class="field">Mot de passe<input class="input" type="password" name="password" autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}" minlength="8" required></label>

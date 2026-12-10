@@ -8,6 +8,7 @@ import { daySummary } from '../lib/temps.js';
 import { confirmSheet } from '../lib/sheet.js';
 import { euros, longToday, monthName, pct, signedEuros } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
+import { wordmark } from '../lib/brand.js';
 import { loadMonth } from '../lib/month.js';
 
 export async function renderHome(root) {
@@ -16,12 +17,12 @@ export async function renderHome(root) {
   const fete = feteDuJour(today);
   root.innerHTML = `
     <main class="screen">
-      <header class="screen-head">
-        <div class="stack-8" style="gap:4px">
-          <span class="muted" style="font-size:14px">${esc(longToday(today))}</span>
-          <h1 class="display">Plek HQ</h1>
+      <header class="brand-head">
+        <div class="row-between">
+          <h1 style="margin:0">${wordmark(40)}</h1>
+          <a href="#/reglages" class="icon-btn on-dark" aria-label="Réglages">${icon('settings', 22)}</a>
         </div>
-        <a href="#/reglages" class="icon-btn" aria-label="Réglages">${icon('settings', 22)}</a>
+        <span style="font-size:15px;color:#F6ECE4">${esc(longToday(today))}</span>
       </header>
       ${feteHtml(fete)}
       <div class="stack" id="tiles"><p class="muted">Chargement…</p></div>
