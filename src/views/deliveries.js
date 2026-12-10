@@ -2,7 +2,7 @@
 import { deliveries as api, catalog as catalogApi, message, suppliers as suppliersApi } from '../lib/api.js';
 import { todayParis } from '../lib/calendar.js';
 import { combo } from '../lib/combo.js';
-import { CATEGORIES, keepUntil, matchDelivery, STATUS } from '../lib/deliveries.js';
+import { CATEGORIES, keepUntil, matchDelivery, mergeReadLots, STATUS } from '../lib/deliveries.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { blobToBase64, compressImage, formatBytes } from '../lib/images.js';
 import { icon } from '../lib/icons.js';
@@ -202,6 +202,8 @@ export async function renderDelivery(root, params = []) {
         <section class="card stack">
           <div id="bl-photos"></div>
           <div id="ai-msg"></div>
+          <div id="label-photos"></div>
+          <div id="ai-msg-labels"></div>
           <div class="stack-8">
             <label class="field" for="sup-input">Fournisseur *</label>
             <input class="input" id="sup-input" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(state.supplier.name)}" placeholder="Lu sur le bon, ou à saisir">
@@ -262,14 +264,29 @@ export async function renderDelivery(root, params = []) {
       ? photoGroup('bl', 'Bon de livraison', 'Une photo par page. Ajoutez les pages suivantes au besoin.')
       : `<label class="scan-btn">${icon('camera', 28)}<span><strong>Scanner le bon de livraison</strong><span class="caption" style="margin:0;display:block">L’IA lit le fournisseur, la date et les produits</span></span>
           <input type="file" accept="image/*" capture="environment" multiple data-add="bl" class="sr-only"></label>`;
+    root.querySelector('#label-photos').innerHTML = hasLabels()
+      ? photoGroup('label', 'Étiquettes produits', 'N° de lot et date limite lisibles ; pensez aux couvercles (conserves, surgelés, sous-vide).')
+      : `<label class="scan-btn scan-btn-alt">${icon('camera', 24)}<span><strong>Scanner les étiquettes</strong><span class="caption" style="margin:0;display:block">Facultatif. L’IA relève les n° de lot et les DLC ou DDM</span></span>
+          <input type="file" accept="image/*" capture="environment" multiple data-add="label" class="sr-only"></label>`;
   };
+  const hasLabels = () => state.photos.some((p) => p.kind === 'label') || state.pending.some((p) => p.kind === 'label');
 
   // ——— Lots ———
-  const lotRow = (l, i) => `
-    <div class="row" data-lot="${i}" style="gap:8px">
-      <input class="input grow" data-l="product" value="${esc(l.product ?? '')}" placeholder="Ex. Beurre doux" aria-label="Produit ${i + 1}">
-      <button type="button" class="icon-btn danger" style="flex:none" data-del-lot="${i}" aria-label="Retirer ${esc(l.product || 'ce produit')}">${icon('trash', 18)}</button>
+  const dateLabel = (l) => (l.date_type === 'ddm' ? 'DDM' : l.date_type === 'dlc' ? 'DLC' : 'Date limite');
+  const lotRow = (l, i) => {
+    const detail = hasLabels() || l.lot || l.date;
+    return `
+    <div class="stack-8" data-lot="${i}" ${detail ? 'style="padding-bottom:8px;border-bottom:1px solid var(--line)"' : ''}>
+      <div class="row" style="gap:8px">
+        <input class="input grow" data-l="product" value="${esc(l.product ?? '')}" placeholder="Ex. Beurre doux" aria-label="Produit ${i + 1}">
+        <button type="button" class="icon-btn danger" style="flex:none" data-del-lot="${i}" aria-label="Retirer ${esc(l.product || 'ce produit')}">${icon('trash', 18)}</button>
+      </div>
+      ${detail ? `<div class="grid-2">
+        <label class="field">N° de lot<input class="input" data-l="lot" value="${esc(l.lot ?? '')}" placeholder="Facultatif"></label>
+        <label class="field">${dateLabel(l)}<input class="input" type="date" data-l="date" value="${esc(l.date ?? '')}"></label>
+      </div>` : ''}
     </div>`;
+  };
   const drawLots = () => {
     root.querySelector('#lots').innerHTML = state.lots.length ? state.lots.map(lotRow).join('') : '<p class="muted" style="margin:0;font-size:14px">Lus sur le bon, ou à ajouter si vous le souhaitez.</p>';
     root.querySelector('#kind').innerHTML = `Type de produits livrés *
@@ -280,7 +297,7 @@ export async function renderDelivery(root, params = []) {
   // Un lot déjà saisi avec sa date (anciennes fiches) garde sa date.
   const lotsForSave = () => state.lots.filter((l) => (l.product ?? '').trim()).map((l) => ({
     product: l.product.trim(), catalog_item_id: l.catalog_item_id ?? null, lot: (l.lot ?? '').trim() || null,
-    date_type: l.date_type || null, date: l.date || null, category: state.kind === 'frais' ? 'frais' : state.kind ? 'longue' : (l.category || 'longue'),
+    date_type: l.date ? (l.date_type || (state.kind === 'frais' ? 'dlc' : 'ddm')) : null, date: l.date || null, category: state.kind === 'frais' ? 'frais' : state.kind ? 'longue' : (l.category || 'longue'),
   }));
   const drawKeep = () => {
     const k = keepUntil(state.received_on, state.kind || null, lotsForSave());
@@ -317,7 +334,8 @@ export async function renderDelivery(root, params = []) {
         } catch { toast('Photo illisible sur cet appareil'); }
       }
       drawPhotos();
-      if (kind === 'bl' && files.length) readWithAi('bl'); // lecture automatique du bon
+      if (kind === 'label') drawLots(); // affiche les champs lot et date
+      if (files.length) readWithAi(kind); // lecture automatique du bon ou des étiquettes
     }),
     on(root, 'click', '[data-open]', (e, b) => {
       const [kind, n] = b.dataset.open.split(':');
@@ -329,6 +347,7 @@ export async function renderDelivery(root, params = []) {
       if (t === 'p') state.pending = state.pending.filter((p) => p.key !== key);
       else { const p = state.photos.find((x) => x.id === key); state.photos = state.photos.filter((x) => x.id !== key); if (p) state.removed.push(p); }
       drawPhotos();
+      drawLots();
     }),
     on(root, 'click', '[data-kind]', (e, b) => { state.kind = b.dataset.kind; drawLots(); }),
     on(root, 'click', '[data-action=add-lot]', () => { state.lots.push({ product: '' }); drawLots(); root.querySelector(`[data-lot="${state.lots.length - 1}"] [data-l="product"]`)?.focus(); }),
@@ -341,37 +360,43 @@ export async function renderDelivery(root, params = []) {
   ];
 
   const readWithAi = async (kind) => {
-    const msg = kind === 'bl' ? root.querySelector('#ai-msg') : root.querySelector('#ai-msg-labels') ?? root.querySelector('#ai-msg');
-    const btn = root.querySelector('[data-action=ai-labels]');
+    const msg = root.querySelector(kind === 'bl' ? '#ai-msg' : '#ai-msg-labels');
     const blobs = state.pending.filter((p) => p.kind === kind).map((p) => p.blob);
     try {
       for (const p of state.photos.filter((x) => x.kind === kind)) { const u = urls.get(p.path); if (u) blobs.push(await (await fetch(u)).blob()); }
     } catch { /* photos déjà enregistrées illisibles : on lit les nouvelles */ }
     if (!blobs.length) { msg.innerHTML = notice('warn', kind === 'bl' ? 'Scannez d’abord le bon de livraison.' : 'Ajoutez d’abord une photo d’étiquette.'); return; }
-    if (btn) btn.disabled = true;
     msg.innerHTML = `<p class="notice" style="background:var(--cream);margin:0">${icon('clock', 18)}<span>Lecture ${kind === 'bl' ? 'du bon de livraison' : 'des étiquettes'}… (jusqu’à une minute)</span></p>`;
     try {
       const images = await Promise.all(blobs.slice(0, 8).map(async (b) => ({ data: await blobToBase64(b), type: 'image/jpeg' })));
       const r = await api.read(images);
-      if (r.supplier_name && !state.supplier.id) { supInput.value = r.supplier_name; chooseSupplier(r.supplier_name); }
+      // Sur une étiquette, le nom imprimé est souvent le fabricant : fournisseur et date viennent du bon seulement.
+      if (kind === 'bl' && r.supplier_name && !state.supplier.id) { supInput.value = r.supplier_name; chooseSupplier(r.supplier_name); }
       // Date lue retenue seulement si plausible (7 derniers jours) ; sinon on garde aujourd'hui.
       const weekAgo = new Date(Date.parse(`${today}T12:00:00Z`) - 7 * 864e5).toISOString().slice(0, 10);
-      if (r.delivery_date && r.delivery_date <= today && r.delivery_date >= weekAgo) { state.received_on = r.delivery_date; form.received_on.value = r.delivery_date; }
-      const known = new Set(state.lots.map((l) => `${(l.product ?? '').toLowerCase()}|${(l.lot ?? '').toLowerCase()}`));
-      const added = r.lots.filter((l) => !known.has(`${l.product.toLowerCase()}|${(l.lot ?? '').toLowerCase()}`));
-      state.lots = [...state.lots.filter((l) => (l.product ?? '').trim()), ...added.map((l) => ({ product: l.product, catalog_item_id: l.catalog_item_id }))];
+      if (kind === 'bl' && r.delivery_date && r.delivery_date <= today && r.delivery_date >= weekAgo) { state.received_on = r.delivery_date; form.received_on.value = r.delivery_date; }
+      const { lots, added, completed } = mergeReadLots(state.lots, r.lots);
+      state.lots = lots;
       if (!state.kind && r.lots.length) {
         const cats = new Set(r.lots.map((l) => l.category));
         state.kind = cats.size > 1 ? 'mixte' : cats.has('frais') ? 'frais' : 'longue';
       }
       drawLots();
-      const who = state.supplier.name ? `Fournisseur : ${state.supplier.name}. ` : 'Fournisseur non lu : saisissez-le. ';
-      msg.innerHTML = notice(added.length || state.supplier.name ? 'ok' : 'warn', `${who}${added.length
-        ? `${added.length} produit${added.length > 1 ? 's' : ''} ajouté${added.length > 1 ? 's' : ''}.`
-        : 'Aucun produit lisible.'}`);
+      const s = (n) => (n > 1 ? 's' : '');
+      if (kind === 'label') {
+        const found = r.lots.filter((l) => l.lot || l.date).length;
+        msg.innerHTML = found
+          ? notice('ok', `${found} étiquette${s(found)} lue${s(found)} : ${[completed && `${completed} produit${s(completed)} complété${s(completed)}`, added && `${added} ajouté${s(added)}`].filter(Boolean).join(', ') || 'déjà notées'}. Vérifiez les n° de lot et les dates.`)
+          : notice('warn', 'Aucun n° de lot ni date lisible. Reprenez la photo de plus près, ou saisissez-les.');
+      } else {
+        const who = state.supplier.name ? `Fournisseur : ${state.supplier.name}. ` : 'Fournisseur non lu : saisissez-le. ';
+        msg.innerHTML = notice(added || state.supplier.name ? 'ok' : 'warn', `${who}${added
+          ? `${added} produit${s(added)} ajouté${s(added)}.`
+          : 'Aucun produit lisible.'}`);
+      }
     } catch (err) {
-      msg.innerHTML = notice('alert', `Lecture impossible : ${message(err)} Saisissez le fournisseur à la main.`);
-    } finally { if (btn) btn.disabled = false; }
+      msg.innerHTML = notice('alert', `Lecture impossible : ${message(err)} ${kind === 'bl' ? 'Saisissez le fournisseur à la main.' : 'Saisissez les lots à la main.'}`);
+    }
   };
 
   const remove = async () => {

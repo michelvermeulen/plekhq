@@ -258,6 +258,7 @@ td.t-out { background: var(--alert-bg); }
 .thumb-add:focus-within { border-color: var(--forest); }
 .scan-btn { display: flex; align-items: center; gap: 16px; padding: 20px; border-radius: var(--r-lg); border: 2px dashed var(--forest); background: var(--sage); color: var(--sage-ink); cursor: pointer; font-size: 16px; }
 .scan-btn:focus-within { outline: 3px solid rgba(31, 81, 53, .3); }
+.scan-btn-alt { padding: 14px 20px; border-color: var(--control); background: var(--paper); color: var(--ink); font-size: 15px; }
 .disclosure { list-style: none; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 15px; font-weight: 700; }
 .disclosure::-webkit-details-marker { display: none; }
 .disclosure::after { content: "Afficher"; font-size: 14px; font-weight: 700; color: var(--forest); }

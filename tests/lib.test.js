@@ -287,7 +287,7 @@ describe('relevés : NA et actions rapides', () => {
   });
 });
 
-import { keepUntil, matchDelivery } from '../src/lib/deliveries.js';
+import { keepUntil, matchDelivery, mergeReadLots } from '../src/lib/deliveries.js';
 describe('livraisons : conservation et recherche', () => {
   it('même calcul que la base', () => {
     expect(keepUntil('2026-12-09', 'frais')).toBe('2027-06-09');
@@ -301,5 +301,38 @@ describe('livraisons : conservation et recherche', () => {
   it('recherche par lot, produit ou fournisseur', () => {
     const d = { lots: [{ product: 'Crème liquide', lot: 'L2345B' }] };
     expect([matchDelivery(d, 'l2345', 'Metro'), matchDelivery(d, 'creme', 'Metro'), matchDelivery(d, 'métro', 'Metro'), matchDelivery(d, 'beurre', 'Metro')]).toEqual([true, true, true, false]);
+  });
+});
+
+describe('mergeReadLots', () => {
+  const bl = [{ product: 'Beurre doux', catalog_item_id: 'b1' }, { product: 'Crème liquide', catalog_item_id: null }];
+  it('complète un produit du bon avec le lot et la date de son étiquette', () => {
+    const r = mergeReadLots(bl, [{ product: 'Beurre doux', catalog_item_id: 'b1', lot: '24-4471', date: '2026-12-18', date_type: 'dlc' }]);
+    expect(r.completed).toBe(1);
+    expect(r.added).toBe(0);
+    expect(r.lots[0]).toMatchObject({ product: 'Beurre doux', lot: '24-4471', date: '2026-12-18', date_type: 'dlc' });
+  });
+  it('rapproche par le nom sans accents ni majuscules', () => {
+    const r = mergeReadLots(bl, [{ product: 'creme liquide', lot: 'L88', date: null, date_type: null }]);
+    expect(r.lots[1].lot).toBe('L88');
+    expect(r.lots).toHaveLength(2);
+  });
+  it('ajoute une ligne pour un second lot du même produit', () => {
+    const once = mergeReadLots(bl, [{ product: 'Beurre doux', catalog_item_id: 'b1', lot: 'A1', date: '2026-12-18', date_type: 'dlc' }]).lots;
+    const r = mergeReadLots(once, [{ product: 'Beurre doux', catalog_item_id: 'b1', lot: 'A2', date: '2026-12-20', date_type: 'dlc' }]);
+    expect(r.added).toBe(1);
+    expect(r.lots.filter((l) => l.product === 'Beurre doux').map((l) => l.lot)).toEqual(['A1', 'A2']);
+  });
+  it('ne double pas une étiquette relue et n’écrase rien', () => {
+    const once = mergeReadLots(bl, [{ product: 'Beurre doux', catalog_item_id: 'b1', lot: 'A1', date: '2026-12-18', date_type: 'dlc' }]).lots;
+    once[0].date = '2026-12-19'; // corrigée à la main
+    const r = mergeReadLots(once, [{ product: 'Beurre doux', catalog_item_id: 'b1', lot: 'a 1', date: '2026-12-18', date_type: 'dlc' }]);
+    expect(r.added + r.completed).toBe(0);
+    expect(r.lots[0].date).toBe('2026-12-19');
+  });
+  it('ajoute un produit absent du bon et ignore une ligne sans rien de neuf', () => {
+    const r = mergeReadLots(bl, [{ product: 'Lait entier', lot: 'X9', date: '2026-12-15', date_type: 'dlc' }, { product: 'Beurre doux', catalog_item_id: 'b1', lot: null, date: null }]);
+    expect(r.added).toBe(1);
+    expect(r.lots).toHaveLength(3);
   });
 });
