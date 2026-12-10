@@ -1,5 +1,6 @@
 import { board as boardApi, compta as comptaApi, deliveries as deliveriesApi, message, temps as tempsApi, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
-import { saveDone } from '../lib/task-done.js';
+import { openDayChecker, saveDone } from '../lib/task-done.js';
+import { tempTasks } from '../lib/temp-tasks.js';
 import { exerciseFor, frenchHolidays, monthsBetween, periodIndicators, sameWeekdayLastYear, todayParis, weekday } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, toast } from '../lib/dom.js';
@@ -45,9 +46,9 @@ export async function renderHome(root) {
   });
 
   const lastYearDay = sameWeekdayLastYear(today);
-  const [month, taskList, recipeList, items, cart, year, fridges, todayReadings, ago, lastDelivery] = await Promise.all([
+  const [month, taskList, recipeList, items, cart, year, fridges, todayReadings, ago, lastDelivery, isOpen] = await Promise.all([
     loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(), loadExercise(today), tempsApi.fridges(), tempsApi.between(today, today),
-    comptaApi.days([lastYearDay, today]).catch(() => null), deliveriesApi.latest().catch(() => null),
+    comptaApi.days([lastYearDay, today]).catch(() => null), deliveriesApi.latest().catch(() => null), openDayChecker(today).catch(() => () => true),
   ]);
   const toBuy = cart.filter((i) => !i.checked_at).length;
   const missingPrices = items.filter((i) => i.price_ht_cents === null).length;
@@ -70,12 +71,14 @@ export async function renderHome(root) {
     <span class="bar" aria-hidden="true"><i style="width:${progress}%"></i>${marker === null ? '' : `<b style="left:${marker}%"></b>`}</span>`;
 
   let tasks = taskList;
+  const autoTasks = tempTasks(fridges, todayReadings, today, isOpen);
   const drawTasks = () => {
-    const open = tasks.filter((t) => !t.done_at);
+    const all = [...autoTasks, ...tasks];
+    const open = all.filter((t) => !t.done_at);
     const late = open.filter((t) => t.due_date && t.due_date < today);
     // Tâches du jour (faites ou non), dans l'ordre de la journée ; les retards en tête.
-    const dayTasks = tasks.filter((t) => t.due_date === today)
-      .sort((a, b) => (a.done_at ? 1 : 0) - (b.done_at ? 1 : 0) || momentRank(a.moment) - momentRank(b.moment) || a.created_at.localeCompare(b.created_at));
+    const dayTasks = all.filter((t) => t.due_date === today)
+      .sort((a, b) => (a.done_at ? 1 : 0) - (b.done_at ? 1 : 0) || momentRank(a.moment) - momentRank(b.moment) || (b.auto ? 1 : 0) - (a.auto ? 1 : 0) || a.created_at.localeCompare(b.created_at));
     const shown = [...late.slice(0, 3), ...dayTasks].slice(0, 8);
     const left = open.filter((t) => t.due_date && t.due_date <= today).length;
     root.querySelector('#home-title').innerHTML = left
@@ -89,6 +92,11 @@ export async function renderHome(root) {
       </div>
       ${shown.length ? `<div class="task-lines">${shown.map((t) => {
         const isLate = !t.done_at && t.due_date < today;
+        if (t.auto) return `<a class="task-line" href="${t.href}" style="color:inherit;text-decoration:none">
+          <span class="auto-check ${t.done_at ? 'is-done' : ''}" aria-hidden="true">${t.done_at ? icon('tick', 14, 3) : icon('thermo', 14)}</span>
+          <span class="grow" ${t.done_at ? 'style="text-decoration:line-through;color:var(--ink-3)"' : ''}>${esc(t.title)}</span>
+          ${t.out ? '<span class="pill pill-alert">hors plage</span>' : `<span class="caption" style="margin:0">${MOMENT[t.moment]}</span>`}
+        </a>`;
         return `<label class="task-line">
           <input type="checkbox" data-home-task="${t.id}" ${t.done_at ? 'checked' : ''}>
           <span class="grow" ${t.done_at ? 'style="text-decoration:line-through;color:var(--ink-3)"' : ''}>${esc(t.title)}</span>

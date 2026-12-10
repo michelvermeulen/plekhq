@@ -27,7 +27,7 @@ const ROUTES = [
   { re: /^\/?$/, tab: 'home', view: renderHome },
   { re: /^\/taches$/, tab: 'tasks', view: renderTasks },
   { re: /^\/courses$/, tab: 'tasks', view: renderShopping },
-  { re: /^\/releves$/, tab: 'tasks', view: renderTemps },
+  { re: /^\/releves(?:\/(matin|soir))?$/, tab: 'tasks', view: renderTemps },
   { re: /^\/livraisons$/, tab: 'tasks', view: renderDeliveries },
   { re: /^\/livraisons\/(nouvelle|[0-9a-f-]{36})$/, tab: 'tasks', view: renderDelivery },
   { re: /^\/releves\/rapport\/(\d{4})-(\d{2})$/, tab: 'tasks', view: renderTempsReport, noTabs: true },

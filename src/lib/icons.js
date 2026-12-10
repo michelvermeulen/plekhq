@@ -17,6 +17,7 @@ const P = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
   next: '<path d="m9 18 6-6-6-6"/>',
+  tick: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   check: '<circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity=".2" stroke="none"/><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   tick: '<path d="m6 12 4 4 8-9"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="4" fill="currentColor" fill-opacity=".2" stroke="none"/><rect x="4" y="5" width="16" height="15" rx="4"/><path d="M8 3v4M16 3v4M4 10h16"/>',

@@ -16,9 +16,9 @@ const dayFr = (d, opts = { weekday: 'short', day: 'numeric', month: 'short' }) =
 const addDays = (d, n) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const tempInput = (v) => (v === null || v === undefined ? '' : String(Number(v)).replace('.', ','));
 
-export async function renderTemps(root) {
+export async function renderTemps(root, [askedSlot] = []) {
   const today = todayParis();
-  let slot = defaultSlot(parisHour());
+  let slot = askedSlot || defaultSlot(parisHour());
   let fridges = [];
   let readings = [];
   const drafts = {}; // saisies en cours, par créneau puis appareil

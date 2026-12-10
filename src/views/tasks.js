@@ -1,6 +1,7 @@
 import { tasks as api, message } from '../lib/api.js';
 import { todayParis } from '../lib/calendar.js';
 import { saveDone } from '../lib/task-done.js';
+import { loadTempTasks } from '../lib/temp-tasks.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { shortDate } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
@@ -13,6 +14,7 @@ const repeatIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" 
 
 export async function renderTasks(root) {
   let list = [];
+  let autoTasks = []; // relevés de températures du jour, non modifiables
   let filter = 'today'; // par défaut : la journée en cours
   let query = '';
 
@@ -44,20 +46,32 @@ export async function renderTasks(root) {
     const today = todayParis();
     const q = query.trim().toLowerCase();
     const matches = (t) => !q || t.title.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q);
-    let shown = list.filter(matches);
+    const all = [...autoTasks, ...list];
+    let shown = all.filter(matches);
     // Aujourd'hui : les tâches du jour, plus celles en retard (encore à faire), comme dans la plupart des apps de tâches.
     if (filter === 'today') shown = shown.filter((t) => t.due_date === today || (!t.done_at && t.due_date && t.due_date < today));
     if (filter === 'recurring') shown = shown.filter((t) => t.recurrence);
     if (filter === 'done') shown = shown.filter((t) => t.done_at);
     const open = shown.filter((t) => !t.done_at).sort(sortOpen);
     const done = shown.filter((t) => t.done_at).sort((a, b) => b.done_at.localeCompare(a.done_at));
-    const doneTotal = list.filter((t) => t.done_at).length;
-    root.querySelector('#count').textContent = `${doneTotal} terminée${doneTotal > 1 ? 's' : ''} sur ${list.length}`;
+    const doneTotal = all.filter((t) => t.done_at).length;
+    root.querySelector('#count').textContent = `${doneTotal} terminée${doneTotal > 1 ? 's' : ''} sur ${all.length}`;
     root.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
-    const todayCount = list.filter((t) => !t.done_at && t.due_date && t.due_date <= today).length;
+    const todayCount = all.filter((t) => !t.done_at && t.due_date && t.due_date <= today).length;
     root.querySelector('[data-filter=today]').textContent = `Aujourd’hui${todayCount ? ` · ${todayCount}` : ''}`;
 
+    const autoRow = (t) => `
+        <a href="${t.href}" class="row" style="align-items:flex-start;padding:12px 0;color:inherit;text-decoration:none">
+          <span class="auto-check ${t.done_at ? 'is-done' : ''}" aria-hidden="true">${t.done_at ? icon('tick', 16, 3) : icon('thermo', 16)}</span>
+          <span style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0">
+            <span style="font-size:16px;line-height:22px;font-weight:600;${t.done_at ? 'text-decoration:line-through;color:var(--ink-soft)' : ''}">${esc(t.title)}</span>
+            <span style="font-size:14px;line-height:20px;color:${t.out ? 'var(--alert-ink)' : 'var(--ink-soft)'}">${esc(t.notes)}</span>
+            <span class="chips" style="gap:8px;padding-top:4px">${t.done_at ? '' : '<span class="pill pill-sun">Aujourd’hui</span>'}<span class="pill" style="background:var(--sky);color:var(--sky-ink)">${esc(MOMENT_LABEL[t.moment])}</span><span class="pill pill-blush">Automatique</span></span>
+          </span>
+          <span style="color:var(--ink-3);padding-top:2px">${icon('next', 20)}</span>
+        </a>`;
     const row = (t) => {
+      if (t.auto) return autoRow(t);
       const lateTask = !t.done_at && t.due_date && t.due_date < today;
       const pills = [];
       if (lateTask) pills.push(`<span class="pill pill-alert">En retard · ${esc(shortDate(t.due_date))}</span>`);
@@ -86,7 +100,10 @@ export async function renderTasks(root) {
       : section('À faire', open) + (done.length ? `<details><summary class="label" style="min-height:44px;display:flex;align-items:center;cursor:pointer">Terminées · ${done.length}</summary><div class="list">${done.map(row).join('')}</div></details>` : '');
   };
 
-  const load = async () => { list = await api.list(); draw(); };
+  const load = async () => {
+    [list, autoTasks] = await Promise.all([api.list(), loadTempTasks(todayParis())]);
+    draw();
+  };
 
   const openForm = (task = null) => {
     const today = todayParis();
