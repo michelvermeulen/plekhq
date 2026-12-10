@@ -56,7 +56,36 @@ function tabbar(active) {
     `<a href="${href}" data-tab="${key}" ${key === active ? 'aria-current="page"' : ''}><span>${icon(ic)}</span>${label}</a>`).join('')}</nav>`;
 }
 
+// ——— Chargement : écran d'ouverture, puis fine barre en haut pour les pages suivantes ———
+const splash = document.getElementById('splash');
+function hideSplash() {
+  if (!splash || splash.classList.contains('out')) return;
+  splash.classList.add('out');
+  setTimeout(() => splash.remove(), 400);
+}
+setTimeout(hideSplash, 12_000); // filet de sécurité si le réseau ne répond pas
+const loadBar = document.createElement('div');
+loadBar.className = 'load-bar';
+loadBar.hidden = true;
+document.body.append(loadBar);
+let loading = 0;
+let barTimer = null;
+function startLoading() {
+  loading++;
+  clearTimeout(barTimer);
+  barTimer = setTimeout(() => { if (loading) loadBar.hidden = false; }, 250); // rien pour les chargements rapides
+}
+function stopLoading() {
+  loading = Math.max(0, loading - 1);
+  if (!loading) { clearTimeout(barTimer); loadBar.hidden = true; }
+}
+
 async function route() {
+  startLoading();
+  try { await renderRoute(); } finally { stopLoading(); hideSplash(); }
+}
+
+async function renderRoute() {
   const path = location.hash.replace(/^#/, '') || '/';
   const samePage = path === currentPath; // simple rafraîchissement (changement de jour…) : on garde la position
   const keepY = window.scrollY;
@@ -74,11 +103,24 @@ async function route() {
   const match = ROUTES.map((r) => ({ r, m: path.match(r.re) })).find((x) => x.m);
   if (!match) { location.hash = '#/'; return; }
   currentPath = path;
-  app.innerHTML = `<div id="view"></div>${match.r.noTabs ? '' : tabbar(match.r.tab)}`;
-  const view = app.querySelector('#view');
+  // Même page (retour dans l'app, changement de jour) : on garde l'affichage actuel jusqu'à ce que le nouveau soit prêt.
+  const old = samePage ? app.querySelector('#view') : null;
+  let view;
+  if (old) {
+    old.removeAttribute('id');
+    view = document.createElement('div');
+    view.id = 'view';
+    view.hidden = true;
+    old.after(view);
+  } else {
+    app.innerHTML = `<div id="view"></div>${match.r.noTabs ? '' : tabbar(match.r.tab)}`;
+    view = app.querySelector('#view');
+  }
   try {
     cleanup = (await match.r.view(view, match.m.slice(1))) ?? null;
+    if (old) { old.remove(); view.hidden = false; }
   } catch (err) {
+    if (old) { old.remove(); view.hidden = false; }
     console.error(err);
     view.innerHTML = `<main class="screen"><p class="notice notice-alert">${icon('alert', 18)}<span>Impossible d’afficher cette page. ${esc(navigator.onLine ? 'Rechargez pour réessayer.' : 'Vous êtes hors ligne.')}</span></p></main>`;
   }
@@ -112,6 +154,24 @@ setInterval(() => {
   const d = new Date().toDateString();
   if (d !== lastDay) { lastDay = d; route(); }
 }, 60_000);
+
+// Retour dans l'app après un moment : on recharge les données de la page.
+// Pas sur les écrans de saisie, pour ne pas perdre ce qui est en cours.
+const REFRESH_ON_RETURN = [/^\/?$/, /^\/taches$/, /^\/courses$/, /^\/livraisons$/, /^\/compta$/, /^\/recettes$/, /^\/recettes\/[0-9a-f-]{36}$/, /^\/prix$/];
+let hiddenAt = null;
+function refreshIfStale(minAway) {
+  const path = location.hash.replace(/^#/, '') || '/';
+  if (!REFRESH_ON_RETURN.some((re) => re.test(path))) return;
+  if (document.querySelector('.sheet, dialog[open]') || document.activeElement?.matches('input, textarea, select')) return;
+  if (hiddenAt !== null && Date.now() - hiddenAt < minAway) return;
+  route();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  refreshIfStale(30_000);
+  hiddenAt = null;
+});
+window.addEventListener('pageshow', (e) => { if (e.persisted) refreshIfStale(0); });
 
 offlineBanner();
 route();

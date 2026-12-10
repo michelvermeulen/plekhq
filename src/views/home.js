@@ -275,6 +275,6 @@ function tempsTile(sum) {
     <a href="#/releves" class="tile tile-sq tile-blush">
       <span class="tile-ico">${icon('thermo', 26)}</span>
       <span class="heading" style="font-size:17px">Relevés</span>
-      <span class="tile-text">${out ? `<span class="pill pill-alert">${esc(text)}</span>` : esc(text)}</span>
+      <span class="tile-text" ${out ? 'style="color:var(--alert-ink);font-weight:600"' : ''}>${esc(text)}</span>
     </a>`;
 }
