@@ -62,7 +62,7 @@ export async function renderTasks(root) {
 
     const autoRow = (t) => `
         <a href="${t.href}" class="row" style="align-items:flex-start;padding:12px 0;color:inherit;text-decoration:none">
-          <span class="auto-check ${t.done_at ? 'is-done' : ''}" aria-hidden="true">${t.done_at ? icon('tick', 16, 3) : icon('thermo', 16)}</span>
+          <span class="auto-check ${t.done_at ? 'is-done' : ''}" style="width:24px;height:24px" aria-hidden="true"></span>
           <span style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0">
             <span style="font-size:16px;line-height:22px;font-weight:600;${t.done_at ? 'text-decoration:line-through;color:var(--ink-soft)' : ''}">${esc(t.title)}</span>
             <span style="font-size:14px;line-height:20px;color:${t.out ? 'var(--alert-ink)' : 'var(--ink-soft)'}">${esc(t.notes)}</span>

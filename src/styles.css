@@ -362,7 +362,8 @@ body:has(.brand-head) { --top-color: var(--bordeaux); }
 @keyframes load-bar { from { left: -40%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .load-bar::before { animation: none; left: 0; width: 100%; opacity: .6; } }
 
-/* Tâche automatique (relevés) : pas de case à cocher, état affiché */
-.auto-check { width: 24px; height: 24px; flex: none; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: var(--blush); color: var(--bordeaux); }
-.auto-check.is-done { background: var(--bordeaux); color: #fff; }
-.task-line .auto-check { width: 22px; height: 22px; }
+/* Cases à cocher : même dessin partout, y compris la case des tâches automatiques (relevés) */
+input[type="checkbox"], .auto-check { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin: 0; flex: none; display: inline-block; border: 1.5px solid var(--control); border-radius: 6px; background: var(--paper) center / 78% no-repeat; cursor: pointer; vertical-align: middle; }
+input[type="checkbox"]:checked, .auto-check.is-done { background-color: var(--bordeaux); border-color: var(--bordeaux); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 12.5 4 4 9-9'/%3E%3C/svg%3E"); }
+input[type="checkbox"]:focus-visible { outline: 3px solid var(--marker); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: .5; cursor: default; }

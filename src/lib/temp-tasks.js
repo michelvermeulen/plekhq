@@ -19,7 +19,7 @@ export function tempTasks(fridges, readings, day, isOpen = () => true) {
       auto: true,
       href: `#/releves/${slot}`,
       title: `Relevé des températures du ${label.toLowerCase()}`,
-      notes: `${rs.length}/${active.length} frigo${active.length > 1 ? 's' : ''} relevé${rs.length > 1 ? 's' : ''}${out ? ` · ${out} hors plage` : ''}`,
+      notes: `${rs.length} frigo${rs.length > 1 ? 's' : ''} relevé${rs.length > 1 ? 's' : ''} sur ${active.length}${out ? ` · ${out} hors plage` : ''}`,
       out,
       moment: slot,
       due_date: day,

@@ -93,7 +93,7 @@ export async function renderHome(root) {
       ${shown.length ? `<div class="task-lines">${shown.map((t) => {
         const isLate = !t.done_at && t.due_date < today;
         if (t.auto) return `<a class="task-line" href="${t.href}" style="color:inherit;text-decoration:none">
-          <span class="auto-check ${t.done_at ? 'is-done' : ''}" aria-hidden="true">${t.done_at ? icon('tick', 14, 3) : icon('thermo', 14)}</span>
+          <span class="auto-check ${t.done_at ? 'is-done' : ''}" aria-hidden="true"></span>
           <span class="grow" ${t.done_at ? 'style="text-decoration:line-through;color:var(--ink-3)"' : ''}>${esc(t.title)}</span>
           ${t.out ? '<span class="pill pill-alert">hors plage</span>' : `<span class="caption" style="margin:0">${MOMENT[t.moment]}</span>`}
         </a>`;
