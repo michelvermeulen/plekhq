@@ -125,6 +125,14 @@ export const compta = {
     return { revenue: check(rev), targets: check(targets), exceptions: check(ex) };
   },
   exceptionsBetween: async (from, to) => check(await supabase.from('calendar_exceptions').select('day, is_open').gte('day', from).lte('day', to)),
+  /** CA saisi pour quelques jours précis, et premier jour saisi (début de l'historique). */
+  async days(list) {
+    const [rev, first] = await Promise.all([
+      supabase.from('revenue_days').select('day, amount_cents').in('day', list),
+      supabase.from('revenue_days').select('day').order('day').limit(1).maybeSingle(),
+    ]);
+    return { revenue: check(rev), firstDay: check(first)?.day ?? null };
+  },
   async recent(limit = 60) {
     return check(await supabase.from('revenue_days').select('day, amount_cents').order('day', { ascending: false }).limit(limit));
   },

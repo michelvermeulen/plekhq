@@ -1,5 +1,5 @@
 import { board as boardApi, compta as comptaApi, message, temps as tempsApi, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
-import { exerciseFor, monthsBetween, periodIndicators, todayParis } from '../lib/calendar.js';
+import { exerciseFor, frenchHolidays, monthsBetween, periodIndicators, sameWeekdayLastYear, todayParis, weekday } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, toast } from '../lib/dom.js';
 import { feteDuJour } from '../lib/namedays.js';
@@ -29,8 +29,10 @@ export async function renderHome(root) {
     </main>`;
   loadBoard(root.querySelector('#board'), fete);
 
-  const [month, taskList, recipeList, items, cart, year, fridges, todayReadings] = await Promise.all([
+  const lastYearDay = sameWeekdayLastYear(today);
+  const [month, taskList, recipeList, items, cart, year, fridges, todayReadings, ago] = await Promise.all([
     loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(), loadExercise(today), tempsApi.fridges(), tempsApi.between(today, today),
+    comptaApi.days([lastYearDay, today]).catch(() => null),
   ]);
   const toBuy = cart.filter((i) => !i.checked_at).length;
   const open = taskList.filter((t) => !t.done_at);
@@ -62,6 +64,8 @@ export async function renderHome(root) {
     </a>
 
     ${yearTile(year)}
+
+    ${agoTile(ago, lastYearDay, today)}
 
     <a href="#/taches" class="tile m-tasks">
       <div class="row">
@@ -181,6 +185,48 @@ function yearTile({ label, ind }) {
       <span class="caption" style="color:inherit">${has ? `${esc(pct(ind.pctOfTarget))} de l’objectif annuel de ${esc(euros(ind.targetCents, 0))} · trait = prévisionnel à date` : 'Aucun objectif mensuel saisi pour cet exercice'}${ind.missingTargets.length && has ? ` · ${ind.missingTargets.length} mois sans objectif` : ''}</span>
     </a>`;
 }
+
+// ——— Il y a un an : même jour de la semaine, 52 semaines plus tôt ———
+const dayFr = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${d}T12:00:00Z`));
+
+function agoTile(ago, day, today) {
+  if (!ago) return '';
+  const byDay = new Map(ago.revenue.map((r) => [r.day, r.amount_cents]));
+  const then = byDay.get(day);
+  const now = byDay.get(today);
+  let figure;
+  let caption;
+  if (!ago.firstDay || day < ago.firstDay) {
+    figure = '<span style="font-size:17px;font-weight:700">Le café n’était pas encore ouvert</span>';
+    caption = ago.firstDay ? `Premier jour saisi le ${esc(dayFr(ago.firstDay))} : la comparaison commence le ${esc(dayFr(addWeeks(ago.firstDay, 52)))}.` : 'Aucun CA saisi pour l’instant.';
+  } else if (then === undefined) {
+    const holiday = frenchHolidays(Number(day.slice(0, 4))).get(day);
+    const wd = weekday(day);
+    figure = `<span style="font-size:17px;font-weight:700">${holiday ? `Fermé : ${esc(holiday)}` : wd === 0 || wd === 1 ? 'Fermé ce jour-là' : 'Aucun CA saisi ce jour-là'}</span>`;
+    caption = now === undefined ? '' : `Aujourd’hui : ${esc(euros(now, 0))}`;
+  } else {
+    figure = `<span class="number" style="color:var(--ink)">${esc(euros(then, 0))}</span>`;
+    if (now === undefined) caption = 'Le CA d’aujourd’hui n’est pas encore saisi.';
+    else {
+      const diff = now - then;
+      caption = `Aujourd’hui : ${esc(euros(now, 0))}${then > 0 ? ` · ${esc(signedEuros(diff))} (${diff >= 0 ? '+' : '−'}${esc(pct(Math.abs(diff) / then * 100, 0))})` : ''}`;
+    }
+  }
+  return `
+    <a href="#/compta" class="tile m-compta">
+      <div class="row">
+        <span class="tile-icon">${icon('calendar')}</span>
+        <span class="grow stack-8" style="gap:2px">
+          <span class="label" style="color:inherit">Il y a un an</span>
+          <span class="caption" style="margin:0;color:inherit">${esc(dayFr(day))}</span>
+        </span>
+      </div>
+      <div class="row-between" style="align-items:baseline;gap:8px">${figure}</div>
+      ${caption ? `<span class="caption" style="color:inherit;margin:0">${caption}</span>` : ''}
+    </a>`;
+}
+
+const addWeeks = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 7 * 864e5).toISOString().slice(0, 10);
 
 // ——— Relevés de températures du jour ———
 function tempsTile(sum) {

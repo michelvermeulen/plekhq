@@ -336,3 +336,17 @@ describe('mergeReadLots', () => {
     expect(r.lots).toHaveLength(3);
   });
 });
+
+import { sameWeekdayLastYear, weekday as wday } from '../src/lib/calendar.js';
+describe('sameWeekdayLastYear', () => {
+  it('donne le même jour de la semaine, un an plus tôt', () => {
+    expect(sameWeekdayLastYear('2026-12-10')).toBe('2025-12-11');
+    expect(sameWeekdayLastYear('2026-12-16')).toBe('2025-12-17');
+    for (const d of ['2026-03-01', '2028-02-29', '2027-01-01', '2026-12-31']) {
+      const r = sameWeekdayLastYear(d);
+      expect(wday(r)).toBe(wday(d));
+      const gap = Math.abs((Date.parse(d) - Date.parse(r)) / 864e5 - 365);
+      expect(gap).toBeLessThanOrEqual(2);
+    }
+  });
+});

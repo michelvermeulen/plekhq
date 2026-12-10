@@ -25,6 +25,15 @@ function addDays(y, m, d, n) {
   return iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
 }
 
+/**
+ * Le même jour de la semaine il y a un an, au plus près de la date : 52 semaines (364 jours) plus tôt.
+ * Ex. jeudi 10 décembre 2026 → jeudi 11 décembre 2025.
+ */
+export function sameWeekdayLastYear(isoDate) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return addDays(y, m, d, -364);
+}
+
 /** Dimanche de Pâques (algorithme de Meeus/Jones/Butcher). */
 export function easter(y) {
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
