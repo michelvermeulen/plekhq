@@ -3,6 +3,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const ALLOWED_ORIGINS = [
+  "https://app.lardoise.pro",
   "https://michelvermeulen.github.io",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
