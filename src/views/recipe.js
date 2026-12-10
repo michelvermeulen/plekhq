@@ -79,19 +79,30 @@ export async function renderRecipe(root, [id]) {
     const missingText = { reference: 'pas de référence', price: 'prix à renseigner', qty: 'quantité à préciser', pack: 'conditionnement à préciser', unit: 'unités incompatibles', yield: 'à préciser', vat: 'à choisir' };
 
     root.innerHTML = `
-      <div class="hero"><div class="hero-inner">
-        <div class="row-between">
-          <a href="#/recettes" class="icon-btn" aria-label="Retour aux recettes">${icon('back', 22, 2.2)}</a>
-          <button type="button" class="btn btn-primary btn-sm" data-action="save" ${dirty || draft ? '' : 'aria-disabled="true"'}>Enregistrer la fiche</button>
-        </div>
-        <div class="stack-8">
-          <span class="row" style="gap:4px;font-size:13px;font-weight:700;color:var(--tomato-ink)">${icon('tick', 16, 2.2)}Enregistrée · version ${r.version} · ${r.online ? 'En ligne' : 'Hors registre'}</span>
-          <h1 class="display">${esc(r.title)}</h1>
-          <span style="font-size:15px">Rendement : <strong>${parts === null ? 'à préciser' : `${esc(formatNumber(parts))} parts`}</strong>${r.yield_parts && m !== 1 ? ` · base ${esc(formatNumber(r.yield_parts))}` : ''}</span>
-        </div>
-      </div></div>
+      <header class="page-head">
+        <a href="#/recettes" class="icon-btn" aria-label="Retour aux recettes">${icon('back', 22, 2.2)}</a>
+        ${dirty || draft ? '<button type="button" class="btn btn-primary btn-sm" data-action="save">Enregistrer la fiche</button>'
+          : `<span class="pill pill-blush">${r.online ? 'En ligne' : 'Enregistrée'} · version ${r.version}</span>`}
+      </header>
 
-      <main class="screen no-tabs">
+      <main class="screen no-tabs" style="padding-top:8px">
+        <div class="stack-8">
+          <h1 class="display" style="font-size:32px;margin:0">${esc(r.title)}</h1>
+          <span style="font-size:15px;color:var(--ink-soft)">${parts === null ? 'Rendement à préciser' : `${esc(formatNumber(parts))} part${parts > 1 ? 's' : ''}`}${r.yield_parts && m !== 1 ? ` (base ${esc(formatNumber(r.yield_parts))})` : ''}${pricing.price_ttc_cents ? ` · vendu ${esc(euros(pricing.price_ttc_cents))} TTC` : ''}</span>
+        </div>
+
+        <section class="cost-card" aria-label="Coût par part">
+          <div class="stack-8" style="gap:6px">
+            <span style="font-size:14px;color:#F6ECE4">Coût matière par part</span>
+            <span class="display number" style="font-size:52px;line-height:1">${costs.materialPart === null ? '—' : esc(euros(Math.round(costs.materialPart)))}</span>
+            ${costs.complete ? '' : '<span style="font-size:13px;color:var(--blush)">Calcul incomplet, voir plus bas</span>'}
+          </div>
+          <div class="cost-stats">
+            <div><span>Coût matière</span><b class="number">${costs.materialPart !== null && costs.priceHT ? esc(pct(costs.materialPart / costs.priceHT * 100, 0)) : '—'}</b></div>
+            <div><span>Marge brute</span><b class="number">${costs.marginHT === null ? '—' : esc(euros(Math.round(costs.marginHT)))}</b></div>
+            <div class="on"><span>Coefficient</span><b class="number">${costs.materialPart && costs.priceHT ? `× ${esc(formatNumber(Math.round(costs.priceHT / costs.materialPart * 10) / 10))}` : '—'}</b></div>
+          </div>
+        </section>
         ${draft && !(dirty && draft.baseVersion === r.version) ? (draft.baseVersion !== null && draft.baseVersion < r.version
           ? notice('alert', `Vos modifications non enregistrées partent de la version ${draft.baseVersion}, mais la fiche est passée en version ${r.version} entre-temps. Ouvrez l’édition pour choisir quoi garder.`)
           : notice('warn', 'Des modifications de cette fiche ne sont pas encore enregistrées sur le serveur.'))
@@ -107,23 +118,24 @@ export async function renderRecipe(root, [id]) {
         </section>
 
         <section class="stack">
-          <h2 class="heading">Ingrédients</h2>
-          ${ings.length ? `<div class="list">${ings.map((i) => {
+          ${ings.length ? `<div class="card ing-card">
+            <div class="row-between" style="align-items:baseline"><h2 class="heading">Ingrédients</h2>
+              <span class="tnum" style="font-size:14px;color:var(--ink-soft)">${esc(euros(Math.round(costs.materialLot * m)))} la fournée</span></div>
+            <div class="ing-row ing-head"><span>Ingrédient</span><span>Quantité</span><span>Coût HT</span></div>
+            ${ings.map((i) => {
             const it = itemsById.get(i.catalog_item_id);
             const q = qtyLabel(scaleQty(i.qty, m), i.unit);
             const c = lineCost({ ...i, qty: scaleQty(i.qty, m) }, it); // coût HT de la ligne, pour la quantité produite
-            return `<div class="row-between" style="padding:12px 0;align-items:flex-start">
-              <span class="stack-8 grow" style="gap:4px"><span class="strong" style="font-size:16px">${esc(i.name)}</span>
-              <span class="caption">${it ? esc(`${it.ingredient_name} · ${it.supplier ?? 'Fournisseur ?'} · ${packLabel(it)}`) : 'Aucune référence liée'}</span></span>
-              <span class="stack-8" style="gap:2px;align-items:flex-end;flex:none">
-                ${q === null ? `<span class="pill pill-warn">${i.unit === 'pincee' ? 'Pincée · ' : ''}À préciser</span>` : `<span class="strong" style="font-size:16px;white-space:nowrap">${esc(q)}</span>`}
-                <span class="caption" style="margin:0;white-space:nowrap">${c.cents === undefined ? 'coût —' : c.cents > 0 && c.cents < 0.5 ? '< 0,01 € HT' : `${esc(euros(Math.round(c.cents)))} HT`}</span>
-              </span>
+            return `<div class="ing-row">
+              <span class="stack-8" style="gap:2px;min-width:0"><span>${esc(i.name)}</span>
+              <span class="caption" style="margin:0">${it ? esc(`${it.supplier ?? 'Fournisseur ?'} · ${packLabel(it)}`) : 'Aucune référence liée'}</span></span>
+              <span class="tnum">${q === null ? `<span class="pill pill-warn">${i.unit === 'pincee' ? 'Pincée' : 'À préciser'}</span>` : esc(q)}</span>
+              <span class="tnum">${c.cents === undefined ? '—' : c.cents > 0 && c.cents < 0.5 ? '< 0,01 €' : esc(euros(Math.round(c.cents)))}</span>
             </div>`;
-          }).join('')}</div>` : '<p class="card empty">Aucun ingrédient.</p>'}
+          }).join('')}</div>` : '<h2 class="heading">Ingrédients</h2><p class="card empty">Aucun ingrédient.</p>'}
           <div class="stack-8">
+            <button type="button" class="btn btn-primary" data-action="ai">${icon('ai', 18)}Modifier avec l’IA</button>
             <a class="btn" href="#/recettes/${id}/modifier">${icon('edit', 18)}Modifier les ingrédients et quantités</a>
-            <button type="button" class="btn" style="background:var(--tomato);border:0" data-action="ai">${icon('ai', 18)}Modifier avec l’IA</button>
           </div>
         </section>
 

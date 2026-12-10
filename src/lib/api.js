@@ -176,6 +176,10 @@ export const temps = {
 // ——— Livraisons (BL, étiquettes, lots) ———
 const BUCKET = 'deliveries';
 export const deliveries = {
+  /** Dernière livraison reçue, pour l'accueil : date, fournisseur et nombre de lots. */
+  latest: async () => check(await supabase.from('deliveries')
+    .select('received_on, supplier:suppliers(name), lots:delivery_lots(count)')
+    .order('received_on', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()),
   list: async () => check(await supabase.from('deliveries')
     .select('*, lots:delivery_lots(id, product, lot, date_type, date, category), photos:delivery_photos(id, kind, size_bytes, path, created_at)')
     .order('received_on', { ascending: false }).order('created_at', { ascending: false }).limit(2000)),

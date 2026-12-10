@@ -1,4 +1,5 @@
-import { board as boardApi, compta as comptaApi, message, temps as tempsApi, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
+import { board as boardApi, compta as comptaApi, deliveries as deliveriesApi, message, temps as tempsApi, tasks as tasksApi, recipes as recipesApi, catalog as catalogApi, shopping as shoppingApi } from '../lib/api.js';
+import { saveDone } from '../lib/task-done.js';
 import { exerciseFor, frenchHolidays, monthsBetween, periodIndicators, sameWeekdayLastYear, todayParis, weekday } from '../lib/calendar.js';
 import { drafts } from '../lib/drafts.js';
 import { esc, toast } from '../lib/dom.js';
@@ -6,7 +7,7 @@ import { feteDuJour } from '../lib/namedays.js';
 import { momentRank } from '../lib/recurrence.js';
 import { daySummary } from '../lib/temps.js';
 import { confirmSheet } from '../lib/sheet.js';
-import { euros, longToday, monthName, pct, signedEuros } from '../lib/format.js';
+import { euros, longToday, monthName, pct, shortDate, signedEuros } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { wordmark } from '../lib/brand.js';
 import { loadMonth } from '../lib/month.js';
@@ -19,99 +20,128 @@ export async function renderHome(root) {
     <main class="screen">
       <header class="brand-head">
         <div class="row-between">
-          <h1 style="margin:0">${wordmark(40)}</h1>
+          <h1 style="margin:0">${wordmark(36)}</h1>
           <a href="#/reglages" class="icon-btn on-dark" aria-label="Réglages">${icon('settings', 22)}</a>
         </div>
-        <span style="font-size:15px;color:#F6ECE4">${esc(longToday(today))}</span>
+        <div class="stack-8" style="gap:6px">
+          <span style="font-size:15px;color:#F6ECE4">${esc(cap(longToday(today)))}</span>
+          <p class="display" id="home-title" style="margin:0">&nbsp;</p>
+        </div>
+        <a href="#/compta" class="brand-card" id="home-ca"><span class="muted">Chargement…</span></a>
       </header>
-      ${feteHtml(fete)}
-      <div class="stack" id="tiles"><p class="muted">Chargement…</p></div>
+      <div class="stack" id="tiles" style="gap:16px"></div>
       <section class="board" id="board" aria-labelledby="board-title"></section>
+      <div class="stack" id="tiles-after" style="gap:16px"></div>
     </main>`;
   loadBoard(root.querySelector('#board'), fete);
 
   const lastYearDay = sameWeekdayLastYear(today);
-  const [month, taskList, recipeList, items, cart, year, fridges, todayReadings, ago] = await Promise.all([
+  const [month, taskList, recipeList, items, cart, year, fridges, todayReadings, ago, lastDelivery] = await Promise.all([
     loadMonth(y, m), tasksApi.list(), recipesApi.list(), catalogApi.list(), shoppingApi.open(), loadExercise(today), tempsApi.fridges(), tempsApi.between(today, today),
-    comptaApi.days([lastYearDay, today]).catch(() => null),
+    comptaApi.days([lastYearDay, today]).catch(() => null), deliveriesApi.latest().catch(() => null),
   ]);
   const toBuy = cart.filter((i) => !i.checked_at).length;
-  const open = taskList.filter((t) => !t.done_at);
-  const late = open.filter((t) => t.due_date && t.due_date < today);
-  // Accueil : seulement les tâches prévues aujourd'hui, dans l'ordre de la journée.
-  const todayTasks = open.filter((t) => t.due_date === today)
-    .sort((a, b) => momentRank(a.moment) - momentRank(b.moment) || a.created_at.localeCompare(b.created_at));
-  const MOMENT = { matin: 'Matin', midi: 'Midi', soir: 'Soir' };
   const missingPrices = items.filter((i) => i.price_ht_cents === null).length;
   const draftCount = drafts.all().length;
+
+  // ——— En-tête : phrase du jour et CA du mois ———
   const { ind } = month;
   const progress = ind.hasTarget && month.targetCents > 0 ? Math.min(100, (ind.revenueCents / month.targetCents) * 100) : 0;
   const marker = ind.forecastCents !== null && month.targetCents > 0 ? Math.min(100, (ind.forecastCents / month.targetCents) * 100) : null;
+  root.querySelector('#home-ca').innerHTML = `
+    <span class="row-between" style="align-items:baseline">
+      <span class="label">CA HT de ${esc(monthName(m))}</span>
+      <span class="caption" style="margin:0">${ind.elapsedOpen} / ${ind.totalOpen} jours ouverts</span>
+    </span>
+    <span class="row-between" style="align-items:baseline;gap:8px">
+      <span class="number" style="font-size:34px;line-height:1">${esc(euros(ind.revenueCents, 0))}</span>
+      ${ind.gapCents === null ? '<span class="pill pill-warn">Objectif à définir</span>'
+        : `<span class="pill ${ind.gapCents < 0 ? 'pill-alert' : 'pill-blush'}">${ind.hasTarget ? `${esc(pct(ind.pctOfTarget, 0))} de l’objectif` : esc(signedEuros(ind.gapCents))}</span>`}
+    </span>
+    <span class="bar" aria-hidden="true"><i style="width:${progress}%"></i>${marker === null ? '' : `<b style="left:${marker}%"></b>`}</span>`;
+
+  let tasks = taskList;
+  const drawTasks = () => {
+    const open = tasks.filter((t) => !t.done_at);
+    const late = open.filter((t) => t.due_date && t.due_date < today);
+    // Tâches du jour (faites ou non), dans l'ordre de la journée ; les retards en tête.
+    const dayTasks = tasks.filter((t) => t.due_date === today)
+      .sort((a, b) => (a.done_at ? 1 : 0) - (b.done_at ? 1 : 0) || momentRank(a.moment) - momentRank(b.moment) || a.created_at.localeCompare(b.created_at));
+    const shown = [...late.slice(0, 3), ...dayTasks].slice(0, 8);
+    const left = open.filter((t) => t.due_date && t.due_date <= today).length;
+    root.querySelector('#home-title').innerHTML = left
+      ? `Plus que <span class="hl">${left} tâche${left > 1 ? 's' : ''}</span> ${hourParis() < 17 ? 'avant ce soir' : 'pour finir la journée'}`
+      : dayTasks.length ? 'Tout est fait, <span class="hl">bravo</span>' : 'Rien de prévu, <span class="hl">bonne journée</span>';
+    const MOMENT = { matin: 'matin', midi: 'midi', soir: 'soir' };
+    root.querySelector('#today-tasks').innerHTML = `
+      <div class="row-between">
+        <h2 class="heading">Aujourd’hui</h2>
+        <a href="#/taches" class="strong" style="font-size:14px">Toutes les tâches</a>
+      </div>
+      ${shown.length ? `<div class="task-lines">${shown.map((t) => {
+        const isLate = !t.done_at && t.due_date < today;
+        return `<label class="task-line">
+          <input type="checkbox" data-home-task="${t.id}" ${t.done_at ? 'checked' : ''}>
+          <span class="grow" ${t.done_at ? 'style="text-decoration:line-through;color:var(--ink-3)"' : ''}>${esc(t.title)}</span>
+          ${isLate ? '<span class="pill pill-alert">en retard</span>' : t.moment ? `<span class="caption" style="margin:0">${MOMENT[t.moment]}</span>` : ''}
+        </label>`;
+      }).join('')}</div>` : '<p class="muted" style="margin:0">Rien de prévu aujourd’hui.</p>'}`;
+  };
 
   root.querySelector('#tiles').innerHTML = `
-    <a href="#/compta" class="tile m-compta">
-      <div class="row">
-        <span class="tile-icon">${icon('compta')}</span>
-        <span class="grow label" style="color:inherit">CA HT saisi · ${esc(monthName(m))}</span>
-        <span class="label" style="color:inherit">${ind.elapsedOpen} / ${ind.totalOpen} jours</span>
-      </div>
-      <div class="row-between" style="align-items:baseline">
-        <span class="number" style="color:var(--ink)">${esc(euros(ind.revenueCents, 0))}</span>
-        ${ind.gapCents === null ? '<span class="pill pill-warn">Objectif à définir</span>'
-          : `<span class="pill ${ind.gapCents < 0 ? 'pill-alert' : 'pill-ok'}">${esc(signedEuros(ind.gapCents))} vs prévu</span>`}
-      </div>
-      <div class="bar" aria-hidden="true"><i style="width:${progress}%"></i>${marker === null ? '' : `<b style="left:${marker}%"></b>`}</div>
-      <span class="caption" style="color:inherit">${ind.hasTarget ? `${esc(pct(ind.pctOfTarget))} de l’objectif de ${esc(euros(month.targetCents, 0))} · trait = prévisionnel à date` : 'Aucun objectif pour ce mois'}</span>
-    </a>
-
-    ${yearTile(year)}
-
-    ${agoTile(ago, lastYearDay, today)}
-
-    <a href="#/taches" class="tile m-tasks">
-      <div class="row">
-        <span class="tile-icon">${icon('tasks')}</span>
-        <span class="grow label" style="color:inherit">${todayTasks.length ? `${todayTasks.length} tâche${todayTasks.length > 1 ? 's' : ''} aujourd’hui` : 'Tâches du jour'}</span>
-        ${late.length ? `<span class="pill pill-alert">${late.length} en retard</span>` : ''}
-      </div>
-      ${todayTasks.length ? `<div class="list" style="padding:4px 12px;border-radius:var(--r-md)">${todayTasks.slice(0, 6).map((t) => `
-        <span class="row" style="min-height:40px;gap:8px;font-size:15px"><span style="width:8px;height:8px;border-radius:4px;flex:none;background:var(--sun-ink)"></span><span class="grow">${esc(t.title)}</span>${t.moment ? `<span class="caption" style="margin:0">${MOMENT[t.moment]}</span>` : ''}</span>`).join('')}
-        ${todayTasks.length > 6 ? `<span class="caption" style="display:block;margin:0;padding:8px 0">+ ${todayTasks.length - 6} autre${todayTasks.length - 6 > 1 ? 's' : ''}</span>` : ''}</div>`
-        : '<span style="font-size:15px">Rien de prévu aujourd’hui.</span>'}
-    </a>
-
-    ${tempsTile(daySummary(fridges, todayReadings, today))}
-
-    <a href="#/courses" class="tile m-tasks" style="flex-direction:row;align-items:center;gap:12px">
-      <span class="tile-icon">${icon('cart')}</span>
-      <span class="grow label" style="color:inherit">${toBuy ? `${toBuy} article${toBuy > 1 ? 's' : ''} à acheter` : 'Liste de courses vide'}</span>
-      ${icon('next', 20)}
-    </a>
-
+    <section class="card" id="today-tasks" style="padding:18px"></section>
     <div class="grid-2" style="gap:12px">
-      <a href="#/recettes" class="tile m-recipes">
-        <span class="tile-icon">${icon('recipes')}</span>
-        <span class="stack-8" style="gap:4px"><span class="number" style="color:var(--ink)">${recipeList.length}</span>
-        <span class="label" style="color:inherit">Recettes${draftCount ? ` · ${draftCount} brouillon${draftCount > 1 ? 's' : ''}` : ''}</span></span>
+      ${tempsTile(daySummary(fridges, todayReadings, today))}
+      ${deliveryTile(lastDelivery, today)}
+    </div>
+    <div class="grid-2" style="gap:12px">
+      <a href="#/courses" class="tile tile-sq">
+        <span class="tile-ico">${icon('cart', 26)}</span>
+        <span class="heading" style="font-size:17px">Courses</span>
+        <span class="tile-text">${toBuy ? `${toBuy} article${toBuy > 1 ? 's' : ''} à acheter` : 'Liste vide'}</span>
       </a>
-      <a href="#/prix" class="tile m-prices">
-        <span class="tile-icon">${icon('prices')}</span>
-        <span class="stack-8" style="gap:4px"><span class="number" style="color:var(--ink)">${items.length}</span>
-        <span class="label" style="color:inherit">Prix${missingPrices ? ` · ${missingPrices} à renseigner` : ''}</span></span>
+      <a href="#/recettes" class="tile tile-sq">
+        <span class="tile-ico">${icon('recipes', 26)}</span>
+        <span class="heading" style="font-size:17px">Recettes</span>
+        <span class="tile-text">${recipeList.length} fiche${recipeList.length > 1 ? 's' : ''}${draftCount ? ` · ${draftCount} brouillon${draftCount > 1 ? 's' : ''}` : ''}</span>
       </a>
-    </div>`;
+    </div>
+    <a href="#/prix" class="tile" style="flex-direction:row;align-items:center;gap:12px">
+      <span class="tile-ico">${icon('prices', 26)}</span>
+      <span class="grow stack-8" style="gap:2px"><span class="heading" style="font-size:17px">Prix matières</span>
+      <span class="tile-text">${items.length} ingrédient${items.length > 1 ? 's' : ''}${missingPrices ? ` · ${missingPrices} prix à renseigner` : ''}</span></span>
+      ${icon('next', 20)}
+    </a>`;
+  root.querySelector('#tiles-after').innerHTML = `${agoTile(ago, lastYearDay, today)}${yearTile(year)}`;
+  drawTasks();
+
+  root.querySelector('#today-tasks').addEventListener('change', async (e) => {
+    const box = e.target.closest('[data-home-task]');
+    if (!box) return;
+    const t = tasks.find((x) => x.id === box.dataset.homeTask);
+    const previous = t.done_at;
+    t.done_at = box.checked ? new Date().toISOString() : null;
+    drawTasks();
+    try {
+      const due = await saveDone(t);
+      if (due) { tasks = await tasksApi.list(); drawTasks(); toast(`Prochaine fois : ${shortDate(due)}`); }
+    } catch (err) { t.done_at = previous; drawTasks(); toast(message(err)); }
+  });
 }
 
-// ——— Fête du jour ———
-function feteHtml({ names, feasts }) {
-  if (!names.length && !feasts.length) return '';
-  return `<div class="fete">
-    <span class="fete-icon" aria-hidden="true">${icon('calendar', 20)}</span>
-    <span class="stack-8 grow" style="gap:2px">
-      ${names.length ? `<span class="strong">Bonne fête aux ${esc(names.join(' et aux '))}</span>` : ''}
-      ${feasts.length ? `<span class="${names.length ? 'caption' : 'strong'}" style="margin:0">${esc(feasts.join(' · '))}</span>` : ''}
-    </span>
-  </div>`;
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const hourParis = () => Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hour12: false }).format(new Date()));
+
+// ——— Dernière livraison ———
+function deliveryTile(d, today) {
+  const when = d ? (d.received_on === today ? 'reçue aujourd’hui' : `reçue le ${shortDate(d.received_on)}`) : '';
+  const lots = d?.lots?.[0]?.count ?? 0;
+  return `
+    <a href="#/livraisons" class="tile tile-sq">
+      <span class="tile-ico">${icon('box', 26)}</span>
+      <span class="heading" style="font-size:17px">Livraisons</span>
+      <span class="tile-text">${d ? `${esc(d.supplier?.name ?? 'Livraison')} ${esc(when)}${lots ? `, ${lots} produit${lots > 1 ? 's' : ''}` : ''}` : 'Scannez le bon et les étiquettes'}</span>
+    </a>`;
 }
 
 // ——— Panneau de comptoir : trois idées par jour ———
@@ -120,15 +150,17 @@ const KIND_LABELS = { mood: 'Bonne humeur', fun: 'Pour sourire', phrase: 'Phrase
 async function loadBoard(el, fete, regenerate = false) {
   const headHtml = (busy) => `
     <div class="row-between" style="gap:8px">
-      <h2 id="board-title" class="board-title">Panneau du jour</h2>
-      <button type="button" class="board-btn" data-board-new ${busy ? 'disabled' : ''}>${icon('ai', 16)}Autres</button>
+      <h2 id="board-title" class="board-title">L’ardoise du comptoir</h2>
+      <button type="button" class="board-btn" data-board-new ${busy ? 'disabled' : ''}>Autres idées</button>
     </div>`;
-  el.innerHTML = `${headHtml(true)}<p class="board-note" style="margin:0">${regenerate ? 'Nouvelles idées en cours…' : 'Préparation des idées du jour…'}</p>`;
+  const feteLine = [fete.names.length ? `Fête du jour : ${fete.names.join(', ')}` : '', ...fete.feasts].filter(Boolean).join(' · ');
+  const foot = feteLine ? `<span class="board-fete">${esc(feteLine)}</span>` : '';
+  el.innerHTML = `${headHtml(true)}<p class="board-note" style="margin:0">${regenerate ? 'Nouvelles idées en cours…' : 'Préparation des idées du jour…'}</p>${foot}`;
   let data;
   try {
     data = await boardApi.today({ names: fete.names, feasts: fete.feasts }, regenerate);
   } catch (err) {
-    el.innerHTML = `${headHtml(false)}<p class="board-note" style="margin:0">${esc(message(err))}</p>`;
+    el.innerHTML = `${headHtml(false)}<p class="board-note" style="margin:0">${esc(message(err))}</p>${foot}`;
     bind(el, fete);
     return;
   }
@@ -140,7 +172,7 @@ async function loadBoard(el, fete, regenerate = false) {
         <button type="button" class="board-copy" data-board-copy="${n}" aria-label="Copier : ${esc(KIND_LABELS[i.kind] ?? '')}">${icon('copy', 16)}</button>
       </li>`).join('')}
     </ul>
-    <p class="board-note" style="margin:0">Trois phrases chaque matin, les mêmes pour toute l’équipe. « Autres » en propose de nouvelles.</p>`;
+    ${foot}`;
   bind(el, fete, data.ideas);
 }
 
@@ -173,17 +205,14 @@ function yearTile({ label, ind }) {
   const progress = has ? Math.min(100, (ind.revenueCents / ind.targetCents) * 100) : 0;
   const marker = has ? Math.min(100, (ind.forecastCents / ind.targetCents) * 100) : null;
   return `
-    <a href="#/compta" class="tile m-compta">
-      <div class="row">
-        <span class="tile-icon">${icon('compta')}</span>
-        <span class="grow label" style="color:inherit">CA HT cumulé · ${esc(label)}</span>
-      </div>
+    <a href="#/compta" class="tile">
+      <span class="label">CA HT cumulé · ${esc(label)}</span>
       <div class="row-between" style="align-items:baseline">
-        <span class="number" style="color:var(--ink)">${esc(euros(ind.revenueCents, 0))}</span>
+        <span class="number" style="font-size:28px">${esc(euros(ind.revenueCents, 0))}</span>
         ${has ? `<span class="pill ${ind.gapCents < 0 ? 'pill-alert' : 'pill-ok'}">${esc(signedEuros(ind.gapCents))} vs prévu</span>` : '<span class="pill pill-warn">Objectifs à définir</span>'}
       </div>
       <div class="bar" aria-hidden="true"><i style="width:${progress}%"></i>${marker === null ? '' : `<b style="left:${marker}%"></b>`}</div>
-      <span class="caption" style="color:inherit">${has ? `${esc(pct(ind.pctOfTarget))} de l’objectif annuel de ${esc(euros(ind.targetCents, 0))} · trait = prévisionnel à date` : 'Aucun objectif mensuel saisi pour cet exercice'}${ind.missingTargets.length && has ? ` · ${ind.missingTargets.length} mois sans objectif` : ''}</span>
+      <span class="caption" style="color:inherit">${has ? `${esc(pct(ind.pctOfTarget, 0))} de l’objectif annuel de ${esc(euros(ind.targetCents, 0))} · trait = prévisionnel à date` : 'Aucun objectif mensuel saisi pour cet exercice'}${ind.missingTargets.length && has ? ` · ${ind.missingTargets.length} mois sans objectif` : ''}</span>
     </a>`;
 }
 
@@ -197,6 +226,7 @@ function agoTile(ago, day, today) {
   const now = byDay.get(today);
   let figure;
   let caption;
+  let badge = '';
   if (!ago.firstDay || day < ago.firstDay) {
     figure = '<span style="font-size:17px;font-weight:700">Le café n’était pas encore ouvert</span>';
     caption = ago.firstDay ? `Premier jour saisi le ${esc(dayFr(ago.firstDay))} : la comparaison commence le ${esc(dayFr(addWeeks(ago.firstDay, 52)))}.` : 'Aucun CA saisi pour l’instant.';
@@ -206,24 +236,19 @@ function agoTile(ago, day, today) {
     figure = `<span style="font-size:17px;font-weight:700">${holiday ? `Fermé : ${esc(holiday)}` : wd === 0 || wd === 1 ? 'Fermé ce jour-là' : 'Aucun CA saisi ce jour-là'}</span>`;
     caption = now === undefined ? '' : `Aujourd’hui : ${esc(euros(now, 0))}`;
   } else {
-    figure = `<span class="number" style="color:var(--ink)">${esc(euros(then, 0))}</span>`;
+    figure = `<span class="number" style="font-size:28px">${esc(euros(then, 0))}</span>`;
     if (now === undefined) caption = 'Le CA d’aujourd’hui n’est pas encore saisi.';
     else {
       const diff = now - then;
-      caption = `Aujourd’hui : ${esc(euros(now, 0))}${then > 0 ? ` · ${esc(signedEuros(diff))} (${diff >= 0 ? '+' : '−'}${esc(pct(Math.abs(diff) / then * 100, 0))})` : ''}`;
+      caption = `Aujourd’hui : ${esc(euros(now, 0))} HT, soit ${esc(signedEuros(diff))}`;
+      if (then > 0) badge = `<span class="number" style="font-size:15px;color:var(--bordeaux-deep)"><span class="hl">${diff >= 0 ? '+' : '−'}${esc(pct(Math.abs(diff) / then * 100, 0))}</span> aujourd’hui</span>`;
     }
   }
   return `
-    <a href="#/compta" class="tile m-compta">
-      <div class="row">
-        <span class="tile-icon">${icon('calendar')}</span>
-        <span class="grow stack-8" style="gap:2px">
-          <span class="label" style="color:inherit">Il y a un an</span>
-          <span class="caption" style="margin:0;color:inherit">${esc(dayFr(day))}</span>
-        </span>
-      </div>
-      <div class="row-between" style="align-items:baseline;gap:8px">${figure}</div>
-      ${caption ? `<span class="caption" style="color:inherit;margin:0">${caption}</span>` : ''}
+    <a href="#/compta" class="tile">
+      <span class="label">Il y a un an · ${esc(dayFr(day))}</span>
+      <div class="row-between" style="align-items:baseline;gap:8px">${figure}${badge}</div>
+      ${caption ? `<span class="caption" style="margin:0">${caption}</span>` : ''}
     </a>`;
 }
 
@@ -231,18 +256,16 @@ const addWeeks = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 7 * 864e5
 
 // ——— Relevés de températures du jour ———
 function tempsTile(sum) {
-  if (!sum.matin.total) return '';
-  const hour = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hour12: false }).format(new Date()));
+  const hour = hourParis();
   const out = sum.matin.out + sum.soir.out;
   const late = hour >= 11 && sum.matin.done < sum.matin.total ? 'Relevé du matin à faire' : hour >= 17 && sum.soir.done < sum.soir.total ? 'Relevé du soir à faire' : '';
-  const part = (l, x) => `${l} ${x.done}/${x.total}`;
+  const text = !sum.matin.total ? 'Aucun frigo configuré'
+    : out ? `${out} relevé${out > 1 ? 's' : ''} hors plage aujourd’hui`
+    : late || `Matin ${sum.matin.done}/${sum.matin.total} · soir ${sum.soir.done}/${sum.soir.total}`;
   return `
-    <a href="#/releves" class="tile m-temps" style="flex-direction:row;align-items:center;gap:12px">
-      <span class="tile-icon">${icon('thermo')}</span>
-      <span class="grow stack-8" style="gap:2px">
-        <span class="label" style="color:inherit">Relevés de température</span>
-        <span style="font-size:15px;font-weight:600;color:var(--ink)">${part('Matin', sum.matin)} · ${part('Soir', sum.soir)}</span>
-      </span>
-      ${out ? `<span class="pill pill-alert">${out} hors plage</span>` : late ? `<span class="pill pill-warn">${late}</span>` : ''}
+    <a href="#/releves" class="tile tile-sq tile-blush">
+      <span class="tile-ico">${icon('thermo', 26)}</span>
+      <span class="heading" style="font-size:17px">Relevés</span>
+      <span class="tile-text">${out ? `<span class="pill pill-alert">${esc(text)}</span>` : esc(text)}</span>
     </a>`;
 }

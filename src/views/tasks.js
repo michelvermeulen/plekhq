@@ -1,27 +1,15 @@
-import { compta as comptaApi, tasks as api, message } from '../lib/api.js';
-import { monthDays, todayParis } from '../lib/calendar.js';
+import { tasks as api, message } from '../lib/api.js';
+import { todayParis } from '../lib/calendar.js';
+import { saveDone } from '../lib/task-done.js';
 import { esc, notice, on, toast } from '../lib/dom.js';
 import { shortDate } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
-import { MOMENTS, momentRank, nextDue, RECURRENCES, recurrenceLabel } from '../lib/recurrence.js';
+import { MOMENTS, momentRank, RECURRENCES, recurrenceLabel } from '../lib/recurrence.js';
 import { confirmSheet, openSheet } from '../lib/sheet.js';
 import { tasksSwitch } from './shopping.js';
 
 const MOMENT_LABEL = Object.fromEntries(MOMENTS);
 const repeatIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
-
-/** Jours ouverts (calendrier mardi–samedi, fériés et exceptions) pour les ~4 mois à venir. */
-async function openDayChecker(from) {
-  const [y, m] = from.split('-').map(Number);
-  const end = new Date(Date.UTC(y, m + 3, 0)).toISOString().slice(0, 10);
-  const ex = new Map((await comptaApi.exceptionsBetween(from, end)).map((e) => [e.day, e.is_open]));
-  const open = new Map();
-  for (let i = 0; i < 4; i++) {
-    const d = new Date(Date.UTC(y, m - 1 + i, 1));
-    for (const day of monthDays(d.getUTCFullYear(), d.getUTCMonth() + 1, ex)) open.set(day.date, day.open);
-  }
-  return (date) => open.get(date) ?? true;
-}
 
 export async function renderTasks(root) {
   let list = [];
@@ -171,17 +159,8 @@ export async function renderTasks(root) {
     t.done_at = box.checked ? new Date().toISOString() : null;
     draw();
     try {
-      await api.update(t.id, { done_at: t.done_at });
-      if (t.done_at && t.recurrence) {
-        const today = todayParis();
-        const isOpen = t.recurrence === 'open_days' ? await openDayChecker(today) : undefined;
-        const due = nextDue({ rule: t.recurrence, interval: t.recurrence_interval, due: t.due_date ?? today, today, isOpen });
-        if (due) {
-          await api.createNext(t, due);
-          await load();
-          toast(`Prochaine fois : ${shortDate(due)}`);
-        }
-      }
+      const due = await saveDone(t);
+      if (due) { await load(); toast(`Prochaine fois : ${shortDate(due)}`); }
     } catch (err) { t.done_at = previous; draw(); toast(message(err)); }
   };
 

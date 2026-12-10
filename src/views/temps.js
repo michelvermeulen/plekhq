@@ -25,15 +25,16 @@ export async function renderTemps(root) {
 
   root.innerHTML = `
     <main class="screen">
-      <header class="screen-head">
-        <div class="row">
-          <span class="badge-icon m-temps">${icon('thermo')}</span>
-          <div class="stack-8" style="gap:4px"><h1 class="title">Relevés</h1><span class="label">${esc(dayFr(today, { weekday: 'long', day: 'numeric', month: 'long' }))}</span></div>
+      <header class="screen-head" style="flex-direction:column;align-items:stretch;gap:8px">
+        <div class="row-between">
+          <span style="font-size:15px;color:var(--ink-soft)">${esc(dayFr(today, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>
+          <a class="pill pill-blush" href="#/releves/rapport/${today.slice(0, 7)}" style="text-decoration:none">Rapport du mois</a>
         </div>
+        <h1 class="title">Relevés</h1>
       </header>
       ${tasksSwitch('temps')}
       ${hygieneSwitch('temps')}
-      <div class="chips" role="group" aria-label="Créneau" id="slots"></div>
+      <div class="seg-bar" role="group" aria-label="Créneau" id="slots"></div>
       <form id="temp-form" class="stack" novalidate autocomplete="off">
         <div id="rows" class="stack"><p class="muted">Chargement…</p></div>
         <label class="field">Relevé par<input class="input" name="initials" maxlength="12" placeholder="Vos initiales" value="${esc(readInitials())}"></label>
@@ -55,7 +56,7 @@ export async function renderTemps(root) {
     const sum = daySummary(fridges, readings, today);
     root.querySelector('#slots').innerHTML = SLOTS.map(([k, l]) => {
       const s = sum[k];
-      return `<button type="button" class="chip" data-slot="${k}" aria-pressed="${k === slot}">${l} · ${s.done}/${s.total}${s.out ? ` · ${s.out} hors plage` : ''}</button>`;
+      return `<button type="button" class="seg-item" data-slot="${k}" aria-pressed="${k === slot}">${l} <span class="tnum">${s.done}/${s.total}</span>${s.out ? `<span class="seg-alert" aria-label="${s.out} hors plage">${s.out}</span>` : ''}</button>`;
     }).join('');
     root.querySelector('#save').textContent = `Enregistrer les relevés du ${slot}`;
   };
@@ -77,7 +78,7 @@ export async function renderTemps(root) {
           <button type="button" class="na-btn" data-off aria-pressed="${d.off}" aria-label="Frigo éteint ou non utilisé (non applicable)">NA</button>
         </div>
         <span class="caption" id="st-${f.id}" style="margin:0">${d.off && !saved?.switched_off ? 'Éteint ou non utilisé : sera noté NA' : saved
-          ? `${saved.switched_off ? '<span class="pill">NA · éteint</span>' : `<span class="pill ${saved.out_of_range ? 'pill-alert' : 'pill-ok'}">${esc(fmtTemp(saved.value_c))}</span>`} relevé à ${esc(timeFr(saved.recorded_at))}${saved.initials ? ` par ${esc(saved.initials)}` : ''}`
+          ? `${saved.switched_off ? '<span class="pill">NA · éteint</span>' : ''} <span class="pill ${saved.out_of_range ? 'pill-alert' : 'pill-ok'}">${esc(timeFr(saved.recorded_at).replace(':', '\u202fh\u202f'))}${saved.initials ? ` · ${esc(saved.initials)}` : ''}</span>`
           : 'Pas encore relevé'}</span>
         ${out ? `<label class="field">Action corrective *<textarea class="textarea" data-action rows="2" style="min-height:72px" placeholder="Touchez une action ci-dessous ou écrivez la vôtre">${esc(d.action)}</textarea></label>
           <div class="chips quick-actions" role="group" aria-label="Actions courantes">${QUICK_ACTIONS.map((q, i) => `<button type="button" class="chip" data-quick="${i}">${icon('plus', 14, 2.4)} ${esc(q)}</button>`).join('')}</div>

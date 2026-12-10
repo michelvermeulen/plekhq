@@ -224,15 +224,17 @@ h1, h2, h3 { margin: 0; }
 
 /* Panneau de comptoir (façon ardoise) */
 .board { background: var(--bordeaux-deep); color: #F6ECE4; border-radius: 24px 24px 24px 8px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-.board-title { margin: 0; font: 800 20px/24px var(--display); white-space: nowrap; }
-.board-btn { min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(246, 236, 228, .45); background: transparent; color: #F6ECE4; font: 700 14px var(--sans); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; flex: none; }
+.board-title { margin: 0; font: 800 17px/22px var(--display); color: #fff; }
+.board-btn { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--marker); color: var(--bordeaux-deep); font: 700 14px var(--sans); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; flex: none; }
 .board-btn[disabled] { opacity: .5; cursor: default; }
 .board-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .board-list li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 14px 0; border-top: 1.5px dashed rgba(246, 236, 228, .25); }
 .board-list li:first-child { border-top: 0; padding-top: 0; }
 .board-kind { grid-column: 1; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--marker); }
-.board-text { grid-column: 1; font: 600 18px/25px var(--display); }
+.board-text { grid-column: 1; font: 600 15px/21px var(--sans); }
+.board-list li:first-child .board-text { font-size: 20px; line-height: 27px; }
 .board-copy { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 44px; height: 44px; border-radius: 999px; border: 0; background: rgba(246, 236, 228, .12); color: #F6ECE4; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.board-fete { font-size: 13px; color: var(--blush); }
 .board-note { font-size: 13px; line-height: 18px; color: rgba(246, 236, 228, .75); }
 
 /* Relevés de températures */
@@ -247,7 +249,7 @@ h1, h2, h3 { margin: 0; }
 .quick-actions { gap: 8px; }
 .quick-actions .chip { min-height: 36px; font-size: 13px; padding: 6px 12px; white-space: normal; text-align: left; }
 .temp-input .input:disabled { background: transparent; }
-.temp-input .input { width: 80px; text-align: right; font-size: 20px; font-weight: 700; }
+.temp-input .input { width: 104px; text-align: right; font: 800 28px/1 var(--display); font-stretch: 112%; font-variant-numeric: tabular-nums; }
 .table-scroll { overflow-x: auto; background: var(--paper); border-radius: var(--r-md); }
 .t-table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; }
 .t-table th, .t-table td { padding: 8px 10px; text-align: left; white-space: nowrap; border-top: 1px solid var(--divider); }
@@ -306,3 +308,41 @@ details[open] > .disclosure::after { content: "Masquer"; }
 .viewer-hint { margin: 0; padding: 4px 12px 12px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, .7); }
 .link-btn { all: unset; color: var(--forest); font-weight: 700; text-decoration: underline; cursor: pointer; }
 .link-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+
+/* ——— Accueil (maquette) ——— */
+.brand-head .display { font-size: 34px; line-height: 1.05; color: #fff; }
+.brand-card { background: var(--paper); color: var(--ink); border-radius: var(--r-lg); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; text-decoration: none; }
+.brand-card .label { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.brand-card .pill-blush { color: var(--bordeaux-deep); }
+.task-lines { display: flex; flex-direction: column; }
+.task-line { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; cursor: pointer; }
+.task-line + .task-line { border-top: 1px solid rgba(36, 23, 26, .08); }
+.task-line input { width: 22px; height: 22px; margin: 0; accent-color: var(--bordeaux); flex: none; }
+.tile-sq { min-height: 148px; gap: 10px; }
+.tile-ico { color: var(--bordeaux); display: inline-flex; }
+.tile-text { font-size: 14px; line-height: 1.35; color: var(--ink-soft); }
+.tile.tile-blush { background: var(--blush); box-shadow: none; }
+#today-tasks { gap: 12px; display: flex; flex-direction: column; }
+.brand-head .hl { white-space: nowrap; }
+.tile:not(.tile-blush) { background: var(--paper); box-shadow: var(--outline); }
+
+/* ——— Fiche recette (maquette) ——— */
+.page-head { max-width: 600px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 20px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.page-head .icon-btn { background: var(--paper); box-shadow: var(--outline); }
+.cost-card { background: var(--bordeaux); color: #fff; border-radius: 24px 24px 24px 8px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.cost-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cost-stats > div { background: rgba(255, 255, 255, .1); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.cost-stats span { font-size: 12px; color: #F6ECE4; }
+.cost-stats b { font: 700 20px/24px var(--display); font-stretch: 112%; }
+.cost-stats .on { background: var(--marker); color: var(--bordeaux-deep); }
+.cost-stats .on span { color: var(--bordeaux-deep); font-weight: 600; }
+.ing-card { gap: 0; padding-bottom: 8px; }
+.ing-card .heading { margin: 0; }
+.ing-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px 72px; gap: 8px; align-items: baseline; padding: 11px 0; border-top: 1px solid rgba(36, 23, 26, .08); font-size: 15px; }
+.ing-row > span:not(:first-child) { text-align: right; white-space: nowrap; }
+.ing-head { font-size: 12px; font-weight: 600; color: var(--ink-3); border-top: 0; padding: 10px 0 4px; }
+.tnum { font-variant-numeric: tabular-nums; }
+.seg-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--blush); border-radius: 999px; }
+.seg-item { min-height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--bordeaux-deep); font: 700 15px var(--sans); cursor: pointer; }
+.seg-item[aria-pressed="true"] { background: var(--bordeaux); color: #fff; }
+.seg-alert { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--signal); color: #fff; font-size: 12px; vertical-align: 1px; }
