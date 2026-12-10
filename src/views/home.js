@@ -21,7 +21,10 @@ export async function renderHome(root) {
       <header class="brand-head">
         <div class="row-between">
           <h1 style="margin:0">${wordmark(36)}</h1>
-          <a href="#/reglages" class="icon-btn on-dark" aria-label="Réglages">${icon('settings', 22)}</a>
+          <span class="row" style="gap:8px">
+            <button type="button" class="icon-btn on-dark" data-refresh aria-label="Actualiser">${icon('refresh', 22)}</button>
+            <a href="#/reglages" class="icon-btn on-dark" aria-label="Réglages">${icon('settings', 22)}</a>
+          </span>
         </div>
         <div class="stack-8" style="gap:6px">
           <span style="font-size:15px;color:#F6ECE4">${esc(cap(longToday(today)))}</span>
@@ -34,6 +37,12 @@ export async function renderHome(root) {
       <div class="stack" id="tiles-after" style="gap:16px"></div>
     </main>`;
   loadBoard(root.querySelector('#board'), fete);
+  // Actualiser : recharge la page, ce qui récupère aussi une nouvelle version de l'app si elle est prête.
+  root.querySelector('[data-refresh]').addEventListener('click', (e) => {
+    e.currentTarget.classList.add('spinning');
+    e.currentTarget.disabled = true;
+    location.reload();
+  });
 
   const lastYearDay = sameWeekdayLastYear(today);
   const [month, taskList, recipeList, items, cart, year, fridges, todayReadings, ago, lastDelivery] = await Promise.all([

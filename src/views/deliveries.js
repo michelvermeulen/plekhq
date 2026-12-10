@@ -193,7 +193,7 @@ export async function renderDelivery(root, params = []) {
 
   root.innerHTML = `
     <main class="screen">
-      <header class="row-between">
+      <header class="row-between sticky-head">
         <a href="#/livraisons" class="icon-btn" aria-label="Retour aux livraisons">${icon('back', 22, 2.2)}</a>
         ${canDelete ? `<button type="button" class="icon-btn danger" data-action="delete" aria-label="Supprimer la livraison">${icon('trash', 20)}</button>` : ''}
       </header>

@@ -5,6 +5,7 @@ const P = {
   compta: '<rect x="4" y="11" width="4" height="9" rx="1.5" fill="currentColor" fill-opacity=".2" stroke="none"/><rect x="10" y="4" width="4" height="16" rx="1.5"/><rect x="16" y="8" width="4" height="12" rx="1.5"/><rect x="4" y="11" width="4" height="9" rx="1.5"/>',
   recipes: '<path d="M12 13C7.5 12 6.8 3.5 12 3c5.2.5 4.5 9 0 10z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M12 13C7.5 12 6.8 3.5 12 3c5.2.5 4.5 9 0 10zM12 13c-1.6-2.2-1.6-7.8 0-10M12 13c1.6-2.2 1.6-7.8 0-10M12 13v8"/>',
   prices: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.5"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/>',
   settings: '<circle cx="15" cy="7" r="2.5" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M4 7h8.5M17.5 7H20M4 17h3.5M12.5 17H20"/><circle cx="15" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/>',
   search: '<circle cx="11" cy="11" r="6.5" fill="currentColor" fill-opacity=".2" stroke="none"/><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   cart: '<path d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7z" fill="currentColor" fill-opacity=".2" stroke="none"/><path d="M3 3h2.2l.8 3m0 0h15l-1.6 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7zM9.5 20h.01M17 20h.01"/>',

@@ -18,7 +18,7 @@
   --tabbar-h: 96px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
-  --top-color: var(--forest);
+  --top-color: var(--page);
 }
 * { box-sizing: border-box; }
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; min-height: calc(100% + env(safe-area-inset-top, 0px)); }
@@ -346,3 +346,12 @@ details[open] > .disclosure::after { content: "Masquer"; }
 .seg-item { min-height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--bordeaux-deep); font: 700 15px var(--sans); cursor: pointer; }
 .seg-item[aria-pressed="true"] { background: var(--bordeaux); color: #fff; }
 .seg-alert { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--signal); color: #fff; font-size: 12px; vertical-align: 1px; }
+
+/* ——— En-têtes fixes au défilement ——— */
+body:has(.brand-head) { --top-color: var(--bordeaux); }
+.sticky-head { position: sticky; top: var(--safe-top); z-index: 15; background: var(--page); margin-top: -12px; margin-left: -20px; margin-right: -20px; padding: 12px 20px; }
+.sticky-head::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(var(--page), rgba(250, 246, 244, 0)); pointer-events: none; }
+.page-head.sticky-head { margin: 0 auto; max-width: none; padding: 12px max(20px, calc((100% - 600px) / 2)); }
+.icon-btn.spinning svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn.spinning svg { animation: none; } }

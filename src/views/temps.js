@@ -230,7 +230,7 @@ export async function renderTempsReport(root, params = []) {
 
   root.innerHTML = `
     <main class="screen no-tabs report">
-      <header class="row-between no-print">
+      <header class="row-between no-print sticky-head">
         <a href="#/releves" class="icon-btn" aria-label="Retour aux relevés">${icon('back', 22, 2.2)}</a>
         <div class="row" style="gap:8px">
           <a class="icon-btn" href="#/releves/rapport/${prev}" aria-label="Mois précédent">${icon('back', 20)}</a>

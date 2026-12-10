@@ -13,7 +13,7 @@ const STATUS = {
 export async function renderSettings(root) {
   root.innerHTML = `
     <main class="screen no-tabs">
-      <header class="row"><a href="#/" class="icon-btn" aria-label="Retour">${icon('back', 22, 2.2)}</a><h1 class="title">Réglages</h1></header>
+      <header class="row sticky-head"><a href="#/" class="icon-btn" aria-label="Retour">${icon('back', 22, 2.2)}</a><h1 class="title">Réglages</h1></header>
       <section class="card" id="ai"><p class="muted">Chargement…</p></section>
       <section class="card" id="fridges"><p class="muted">Chargement…</p></section>
       <section class="card">

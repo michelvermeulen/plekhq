@@ -79,7 +79,7 @@ export async function renderRecipe(root, [id]) {
     const missingText = { reference: 'pas de référence', price: 'prix à renseigner', qty: 'quantité à préciser', pack: 'conditionnement à préciser', unit: 'unités incompatibles', yield: 'à préciser', vat: 'à choisir' };
 
     root.innerHTML = `
-      <header class="page-head">
+      <header class="page-head sticky-head">
         <a href="#/recettes" class="icon-btn" aria-label="Retour aux recettes">${icon('back', 22, 2.2)}</a>
         ${dirty || draft ? '<button type="button" class="btn btn-primary btn-sm" data-action="save">Enregistrer la fiche</button>'
           : `<span class="pill pill-blush">${r.online ? 'En ligne' : 'Enregistrée'} · version ${r.version}</span>`}
