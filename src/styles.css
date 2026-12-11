@@ -1,4 +1,4 @@
-/* L’ardoise — charte Bistrot (bordeaux, surligneur moutarde, Archivo ; pastilles de module ; grille de 4 px).
+/* Margelo — charte Bistrot (bordeaux, surligneur moutarde, Archivo ; pastilles de module ; grille de 4 px).
    Les anciens noms (--cream, --forest…) sont gardés comme alias pour ne pas toucher aux vues. */
 :root {
   --page: #FAF6F4; --cream: var(--page); --paper: #FFFFFF; --ink: #24171A; --ink-soft: #5A4A4D; --ink-3: #766669;
@@ -78,7 +78,7 @@ h1, h2, h3 { margin: 0; }
 .card { background: var(--paper); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--outline); display: flex; flex-direction: column; gap: 12px; }
 .tile { border-radius: var(--r-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px; text-decoration: none; color: var(--ink); }
 .tile .tile-icon { width: 44px; height: 44px; border-radius: 999px; background: var(--paper); display: inline-flex; align-items: center; justify-content: center; flex: none; }
-/* Charte L’ardoise : la tuile est une carte blanche, la couleur du module ne colore que sa pastille. */
+/* Charte Margelo : la tuile est une carte blanche, la couleur du module ne colore que sa pastille. */
 .tile.m-home, .tile.m-tasks, .tile.m-compta, .tile.m-recipes, .tile.m-prices, .tile.m-temps { background: var(--paper); color: var(--ink); box-shadow: var(--outline); }
 .tile.m-home .tile-icon { background: var(--sage); color: var(--sage-ink); }
 .tile.m-tasks .tile-icon { background: var(--sun); color: var(--sun-ink); }
